@@ -183,12 +183,65 @@ the issue exists (`data.created`), and only the relations in `data.failed` are m
 - Files come from `dashboard/public/`. Names that begin with a dot and links that lead out of it are not served. There is no fallback to
   `index.html`, so a page keeps its state in the query or the hash.
 
+## Dashboard UI
+
+```sh
+roadmap-ctl dashboard open                      # your roadmap, on http://127.0.0.1:4321/
+node harness/test-support/ui-preview.mjs        # an invented one, on http://127.0.0.1:4399/
+```
+
+Rows are lanes, columns follow the dependencies, and arrows lead from a prerequisite to the issue that waits for it. A card opens a drawer
+with everything about the issue and the forms to change it. The address holds the view (`parent`, `team`, `project`, `workspace`, `demo=1`)
+and the open card (`issue`).
+
+| Key | What it does |
+| -- | -- |
+| `Tab`, `Enter` | Goes through the cards in the order of the graph and opens one |
+| `Escape` | Closes the dialog, then the drawer, then the filter |
+| `R` | Reads again, past the cache of the server |
+
+There is no build step. The browser gets these files of `dashboard/public/` as they are:
+
+```text
+index.html        the empty page
+css/tokens.css    colors and fonts, light and dark
+css/app.css       layout and parts
+js/app.mjs        the state, what changes it, and the start; connects the parts below
+js/core/          layout, lines, forms, API client, polling: no DOM, and clock and fetch come from outside
+js/ui/            toolbar, board, drawer and dialogs
+```
+
+- Only `js/ui/dom.mjs` creates elements, positions and links. Text from Linear is always a text node. `test/ui-rules.test.mjs` refuses
+  `innerHTML`, `style` attributes and other ways around that.
+- One read costs about one Linear call per issue, so the page polls every `6 * (issues + 4)` seconds, at least 60 and at most 900. It stops
+  while the tab is hidden and slows down after 10 minutes without input.
+- The page never repeats a write. Without a clear answer it reads again and says whether the change is there.
+- Tools can rely on `html[data-view]` (`loading`, `picker`, `board`, `empty`, `error`), `[data-key]` on cards, `[data-edge]`, `[data-kpi]` and
+  `[data-action]`.
+
+### Preview
+
+`ui-preview.mjs` runs the real server on an invented roadmap. Everything can be tried, including writes, and nothing reaches Orca or Linear.
+`--port` changes the port and `--scenario` what there is to see:
+
+| Scenario | Shows |
+| -- | -- |
+| `rich` | Every look of a card and a line, apart from cycles. The default |
+| `cycle` | A dependency cycle, and an issue whose dependencies are not fully known |
+| `empty` | Lanes without issues |
+| `big` | 250 issues with about 600 dependencies |
+| `partial-failure` | A new issue is created without its relations |
+| `rate-limited` | The first read works, later ones hit the limit of Linear |
+| `orca-down` | Orca does not answer |
+| `slow` | Every read takes 4 seconds |
+
 ## Tests
 
 ```sh
 cd harness
 node --test
 node --test --experimental-test-coverage --test-coverage-include='lib/**' --test-coverage-include='dashboard/*.mjs' --test-coverage-lines=85
+node --test --experimental-test-coverage --test-coverage-include='dashboard/public/js/core/**' --test-coverage-lines=90
 ```
 
 Tests use no network beyond `127.0.0.1`, no Orca and no Linear. All issue data in `test/fixtures/demo` is invented. Never commit recorded responses.

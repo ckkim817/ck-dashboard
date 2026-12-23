@@ -1,0 +1,50 @@
+/* Colors and fonts. The first color of light-dark() is for the light theme, the second for the dark one.
+   Text has at least 4.5:1 on every background it is used on, borders and lines at least 3:1. The pairs are
+   checked by test/ui-rules.test.mjs. */
+
+:root {
+  color-scheme: light dark;
+
+  /* Surfaces and text */
+  --page: light-dark(#f6f7f9, #0e1115);
+  --surface: light-dark(#ffffff, #14181d);
+  --lane-alt: light-dark(#edf0f5, #1a1f26);
+  --ink: light-dark(#1b1f27, #e8ebf0);
+  --ink-2: light-dark(#4a5361, #b3bbc7);
+  --ink-3: light-dark(#5e6775, #929cab);
+  --line: light-dark(#d9dde5, #2b323c);
+  --line-strong: light-dark(#7e8898, #66707f);
+
+  /* Actions and selection */
+  --accent: light-dark(#2563c9, #6ea2f5);
+  --on-accent: light-dark(#ffffff, #0e1115);
+  --accent-soft: light-dark(#e6eefb, #1b2a44);
+
+  /* Card states */
+  --on-badge: #ffffff;
+  --done: light-dark(#29764d, #4fae7e);
+  --done-bg: light-dark(#e3f1e8, #14261d);
+  --done-badge: #2b7a50;
+  --idle-badge: light-dark(#e4e8ef, #2b323c);
+  --active: light-dark(#a35a06, #d9962f);
+  --active-bg: light-dark(#ffffff, #1d1a14);
+  --active-glow: light-dark(#fbe8cd, #3b2a10);
+  --active-badge: light-dark(#a35a06, #9a5608);
+  --tentative-badge: light-dark(#e3e9fb, #222d4a);
+  --tentative-ink: light-dark(#2f4fa8, #a9bff5);
+
+  /* Problems */
+  --danger: light-dark(#c2332f, #f0716b);
+  --danger-soft: light-dark(#fdeceb, #3a1a19);
+  --warn-ink: light-dark(#855008, #e8b25c);
+  --warn-soft: light-dark(#fdf1dd, #35260f);
+
+  /* Lines and depth */
+  --edge: light-dark(#7d8798, #77818e);
+  --edge-soft: light-dark(#3d5fc4, #6d8ef2);
+  --shadow: light-dark(rgb(27 31 39 / 0.10), rgb(0 0 0 / 0.45));
+
+  /* Fonts */
+  --sans: system-ui, -apple-system, "Apple SD Gothic Neo", "Noto Sans KR", "Malgun Gothic", sans-serif;
+  --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+}

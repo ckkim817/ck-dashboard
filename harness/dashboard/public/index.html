@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="ko" data-view="loading">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="color-scheme" content="light dark">
+    <title>로드맵</title>
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg">
+    <link rel="stylesheet" href="/css/tokens.css">
+    <link rel="stylesheet" href="/css/app.css">
+    <script type="module" src="/js/app.mjs"></script>
+  </head>
+  <body>
+    <header id="toolbar" class="toolbar"></header>
+    <section id="summary" class="summary" aria-label="요약" hidden></section>
+    <main class="stage">
+      <section id="board" class="board" aria-label="로드맵 보드" hidden></section>
+      <section id="message" class="message"></section>
+      <aside id="drawer" class="drawer" aria-labelledby="drawer-title" hidden></aside>
+    </main>
+    <footer id="legend" class="legend"></footer>
+    <div id="notice" class="notice"></div>
+    <dialog id="create-issue" class="dialog" aria-labelledby="create-issue-title"></dialog>
+    <dialog id="create-roadmap" class="dialog" aria-labelledby="create-roadmap-title"></dialog>
+    <noscript>이 화면을 보려면 JavaScript가 필요합니다.</noscript>
+  </body>
+</html>
