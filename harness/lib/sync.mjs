@@ -266,8 +266,8 @@ function toRoadmap(issue, includeDescription) {
 function toIssue(derived, { node, session, roadmapParent, options }) {
   const { issue, identifier, parsed, meta, status, phase, tentative } = derived;
   const label = meta.code ?? identifier;
-  let keyLabel = meta.code ? `${identifier} · ${meta.code}` : identifier;
-  if (tentative) keyLabel = `제안 · ${label}`;
+  let keyLabel = meta.code ? `${identifier} / ${meta.code}` : identifier;
+  if (tentative) keyLabel = `제안 / ${label}`;
   const list = (requested, items, map) => (requested ? (items ?? []).map(map) : null);
   return {
     id: issue.id ?? null,

@@ -16,7 +16,7 @@ const metaOf = (body) => parseRoadmapMeta(body).meta;
 
 test('parses every value type of the flat grammar', () => {
   const parsed = parseRoadmapMeta(block(
-    'bare: 코어·CLI: 두 번째',
+    'bare: 코어/CLI: 두 번째',
     'double: "따옴표 \\"안\\" \\\\ \\n"',
     "single: 'it''s'",
     'yes: TRUE',
@@ -29,7 +29,7 @@ test('parses every value type of the flat grammar', () => {
     'nothing: null',
     'tilde: ~',
     'empty:',
-    'array: [코어·CLI, "a, b", \'c\'\'d\', 3, true, null, it\'s]',
+    'array: [코어/CLI, "a, b", \'c\'\'d\', 3, true, null, it\'s]',
     'none: []',
     'trailing: [a, b, ]',
     '',
@@ -37,7 +37,7 @@ test('parses every value type of the flat grammar', () => {
   ));
   assert.deepEqual(parsed.errors, []);
   assert.deepEqual(parsed.meta, {
-    bare: '코어·CLI: 두 번째',
+    bare: '코어/CLI: 두 번째',
     double: '따옴표 "안" \\ \n',
     single: "it's",
     yes: true,
@@ -50,7 +50,7 @@ test('parses every value type of the flat grammar', () => {
     nothing: null,
     tilde: null,
     empty: '',
-    array: ['코어·CLI', 'a, b', "c'd", 3, true, null, "it's"],
+    array: ['코어/CLI', 'a, b', "c'd", 3, true, null, "it's"],
     none: [],
     trailing: ['a', 'b'],
   });
@@ -330,7 +330,7 @@ test('hostile bodies are handled in linear time', () => {
 test('each known phase has its badge and tone', () => {
   const table = [
     ['proposed', '잠정', 'tentative'], ['backlog', '대기', 'idle'], ['brainstorming', '브레인스토밍', 'active'],
-    ['spec-review', 'spec 리뷰', 'active'], ['implementing', '구현 중', 'active'], ['reviewing', '리뷰·최적화', 'active'],
+    ['spec-review', 'spec 리뷰', 'active'], ['implementing', '구현 중', 'active'], ['reviewing', '리뷰/최적화', 'active'],
     ['verifying', '검증 중', 'active'], ['done', '완료', 'done'], ['canceled', '취소', 'canceled'],
   ];
   for (const [phase, badge, tone] of table) {

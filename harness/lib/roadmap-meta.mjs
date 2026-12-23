@@ -21,7 +21,7 @@ const PHASES = {
   brainstorming: { badge: '브레인스토밍', tone: 'active' },
   'spec-review': { badge: 'spec 리뷰', tone: 'active' },
   implementing: { badge: '구현 중', tone: 'active' },
-  reviewing: { badge: '리뷰·최적화', tone: 'active' },
+  reviewing: { badge: '리뷰/최적화', tone: 'active' },
   verifying: { badge: '검증 중', tone: 'active' },
   done: { badge: '완료', tone: 'done' },
   canceled: { badge: '취소', tone: 'canceled' },

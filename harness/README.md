@@ -88,6 +88,7 @@ Reading it:
   part of a dependency cycle, or while its dependencies are not fully known (`depsUnknown`: they could not be read, or Orca cut the
   list off).
 - `inFlight` is true only while a worker is really running on the issue.
+- `keyLabel` is the text for the card: `DEMO-3 / H1`, or `DEMO-3` without a code. A tentative issue shows `제안 / L1`.
 - `col` and `row` are grid positions within a lane. Tentative issues share the last column, `dag.tentativeCol`.
 - `unscheduled[].reason` is one of `cycle`, `deps_unknown`, `external_dep`, `tentative_dep`, `upstream_unscheduled`.
 - Warning codes and severities are listed in `WARNING_SEVERITY` in [`lib/dag.mjs`](lib/dag.mjs). Messages are not part of the contract.

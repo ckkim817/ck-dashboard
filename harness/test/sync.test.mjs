@@ -345,7 +345,7 @@ test('a settled proposal becomes an ordinary issue', async () => {
   };
   const before = readGolden().stats.progress;
   const done = await settle('Done');
-  assert.deepEqual([done.issue.tentative, done.issue.keyLabel, done.issue.phase], [false, 'DEMO-8 · L1', 'done']);
+  assert.deepEqual([done.issue.tentative, done.issue.keyLabel, done.issue.phase], [false, 'DEMO-8 / L1', 'done']);
   assert.deepEqual([done.snapshot.dag.tentativeCol, done.issue.col], [null, 3]);
   assert.deepEqual(done.snapshot.stats.progress, { done: before.done + 1, total: before.total + 1, percent: 16 });
 

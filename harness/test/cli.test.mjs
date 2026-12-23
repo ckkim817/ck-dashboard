@@ -61,7 +61,7 @@ test('status for people names every issue and the ready line', async () => {
   assert.match(stdout, /^Ready: DEMO-4, DEMO-5, DEMO-6$/m);
   assert.match(stdout, /^Progress 1\/5 \(20%\)/m);
   assert.match(stdout, /^Wave 2: DEMO-7$/m);
-  assert.match(stdout, /제안 · L1 \(DEMO-8\)/);
+  assert.match(stdout, /제안 \/ L1 \(DEMO-8\)/);
   assert.equal(stderr.includes('undefined'), false);
 });
 
