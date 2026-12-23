@@ -100,7 +100,7 @@ function readyDemo() {
 test('ready --json lists what can be dispatched', async () => {
   const { code, json: { result } } = await runCli(['ready', '--parent', PARENT, '--json'], { orca: createFakeOrca(readyDemo()) });
   assert.equal(code, 0);
-  assert.deepEqual(Object.keys(result), ['schemaVersion', 'generatedAt', 'scope', 'orchestrator', 'ready', 'dispatchable', 'inFlight',
+  assert.deepEqual(Object.keys(result), ['schemaVersion', 'generatedAt', 'scope', 'orchestrator', 'ready', 'startFlags', 'dispatchable', 'inFlight',
     'active', 'blocked', 'waves', 'warnings']);
   assert.deepEqual(Object.keys(result.ready[0]), ['identifier', 'title', 'url', 'lane', 'code', 'complexity', 'domain', 'phase', 'wave',
     'inFlight', 'routing']);
@@ -112,24 +112,39 @@ test('ready --json lists what can be dispatched', async () => {
     { identifier: 'DEMO-7', title: '전체 흐름 통합 검증', unmetHardDeps: ['DEMO-4', 'DEMO-5', 'DEMO-6'], inCycle: false },
   ]);
   assert.deepEqual(result.waves[0], { index: 1, issues: ['DEMO-4', 'DEMO-5', 'DEMO-6'] });
-  assert.equal(result.orchestrator.effort, 'high');
 });
 
-test('ready routes each issue, and never above what Neon accepts', async () => {
-  const { json: { result }, stdout } = await runCli(['ready', '--parent', PARENT, '--json'], { orca: createFakeOrca(readyDemo()) });
+test('ready --json gives the worker-start flags of every open issue', async () => {
+  const flagsOf = async (demo) => (await runCli(['ready', '--parent', PARENT, '--json'], { orca: createFakeOrca(demo) })).json.result.startFlags;
+  const flags = await flagsOf(readyDemo());
+  assert.deepEqual(Object.keys(flags), ['DEMO-4', 'DEMO-5', 'DEMO-6', 'DEMO-7', 'DEMO-8'], 'DEMO-3 is done');
+  assert.deepEqual(flags['DEMO-6'], {
+    brainstorm: '--agent claude --model claude-opus-5-6 --effort max',
+    impl: '--agent claude --model claude-opus-5-6 --effort max',
+    review: '--agent antigravity --model gemini-4-neon-xhigh',
+  });
+  assert.equal(flags['DEMO-4'].review, '--agent antigravity --model gemini-4-neon --effort high');
+  assert.ok((await flagsOf(loadDemo()))['DEMO-3'], 'an active issue is not ready, but its later stages need workers');
+});
+
+test('ready --json keeps the orchestrator at high while a high-complexity issue is ready or active', async () => {
+  const demo = readyDemo();
+  for (const state of ['Todo', 'In Progress']) {
+    setState(demo, 'DEMO-6', state);
+    const { json: { result } } = await runCli(['ready', '--parent', PARENT, '--json'], { orca: createFakeOrca(demo) });
+    assert.equal(result.startFlags['DEMO-6'].review, '--agent antigravity --model gemini-4-neon-xhigh', 'DEMO-6 has high complexity');
+    assert.equal(result.orchestrator.effort, 'high', state);
+  }
+});
+
+test('ready routes each issue', async () => {
+  const { json: { result } } = await runCli(['ready', '--parent', PARENT, '--json'], { orca: createFakeOrca(readyDemo()) });
   const routingOf = (key) => {
     const { brainstorm, impl, review } = result.ready.find(({ identifier }) => identifier === key).routing;
     return [brainstorm.model, brainstorm.effort, impl.model, impl.effort, review.effort, review.intendedEffort, review.recheckEffort];
   };
-  assert.deepEqual(routingOf('DEMO-6'), ['claude-fable-5-2', 'high', 'claude-fable-5-2', 'xhigh', 'high', 'xhigh', 'high']);
+  assert.deepEqual(routingOf('DEMO-6'), ['claude-opus-5-6', 'max', 'claude-opus-5-6', 'max', 'xhigh', 'xhigh', 'high']);
   assert.deepEqual(routingOf('DEMO-4'), ['claude-opus-5-6', 'high', 'claude-opus-5-6', 'high', 'high', 'high', 'high']);
-  const neon = [];
-  JSON.parse(stdout, (key, value) => {
-    if (value?.model === 'gemini-4-neon') neon.push(value);
-    return value;
-  });
-  assert.equal(neon.length, 4);
-  for (const route of neon) assert.equal(route.effort, 'high');
 });
 
 test('ready never offers issues whose dependencies are contradictory or incomplete', async () => {
@@ -147,7 +162,7 @@ test('ready for people shows routes and blockers', async () => {
   const { stdout } = await runCli(['ready', '--parent', PARENT], { orca: createFakeOrca(readyDemo()) });
   assert.match(stdout, /^Dispatchable: DEMO-4, DEMO-6$/m);
   assert.match(stdout, /DEMO-5 .*already in flight/);
-  assert.match(stdout, /impl claude\/claude-fable-5-2@xhigh/);
+  assert.match(stdout, /impl claude\/claude-opus-5-6@max/);
   assert.match(stdout, /^Blocked: DEMO-7 <- DEMO-4, DEMO-5, DEMO-6$/m);
 });
 

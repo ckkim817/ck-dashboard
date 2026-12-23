@@ -14,7 +14,7 @@ import { parseArgs } from 'node:util';
 import * as mutationsModule from '../lib/mutations.mjs';
 import { createOrcaClient } from '../lib/orca.mjs';
 import { ISSUE_KEY_RE, parseMetaValue } from '../lib/roadmap-meta.mjs';
-import { ORCHESTRATOR, allowedEfforts } from '../lib/routing.mjs';
+import { ORCHESTRATOR, POLICY, workerStartFlags } from '../lib/routing.mjs';
 import { RoadmapError, SCHEMA_VERSION, fetchRoadmapSnapshot } from '../lib/sync.mjs';
 
 // realpath, so that a symlinked roadmap-ctl still finds its own harness.
@@ -124,6 +124,8 @@ function toReadyReport(snapshot) {
   const byKey = new Map(snapshot.issues.map((issue) => [issue.identifier, issue]));
   const ready = snapshot.dag.ready.map((key) => byKey.get(key));
   const keysOf = (issues) => issues.map((issue) => issue.identifier);
+  // Active issues still need workers for their later stages, and a blocked one may be stacked on its parent.
+  const open = snapshot.issues.filter((issue) => issue.status === 'todo' || issue.status === 'active');
   return {
     schemaVersion: SCHEMA_VERSION,
     generatedAt: snapshot.generatedAt,
@@ -131,6 +133,8 @@ function toReadyReport(snapshot) {
     orchestrator: ORCHESTRATOR,
     ready: ready.map(({ identifier, title, url, lane, code, complexity, domain, phase, wave, inFlight, routing }) => (
       { identifier, title, url, lane, code, complexity, domain, phase, wave, inFlight, routing })),
+    startFlags: Object.fromEntries(open.map(({ identifier, routing: { brainstorm, impl, review } }) => (
+      [identifier, { brainstorm: workerStartFlags(brainstorm), impl: workerStartFlags(impl), review: workerStartFlags(review) }]))),
     dispatchable: keysOf(ready.filter((issue) => !issue.inFlight)),
     inFlight: keysOf(ready.filter((issue) => issue.inFlight)),
     active: snapshot.dag.active,
@@ -483,10 +487,11 @@ async function applyBot({ values, positionals }, ctx) {
   if (positionals.length !== 1) throw usageError('bot apply needs one bot name');
   const [name] = positionals;
   if (!/^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/.test(name)) throw invalidArgument(`invalid bot name ${JSON.stringify(name)}`);
-  const { agent, model, ref } = ORCHESTRATOR;
+  const { agent, model } = ORCHESTRATOR;
   const effort = values.effort ?? ORCHESTRATOR.effort;
-  if (!allowedEfforts(ref).includes(effort)) {
-    throw invalidArgument(`${model} cannot run with effort "${effort}"; allowed: ${allowedEfforts(ref).join(', ')}`);
+  const allowed = [...new Set(Object.values(POLICY.orchestrator.efforts))];
+  if (!allowed.includes(effort)) {
+    throw invalidArgument(`the orchestrator (${model}) does not run with effort "${effort}"; allowed: ${allowed.join(', ')}`);
   }
 
   const bots = await ctx.orca().listBots();

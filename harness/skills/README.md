@@ -8,6 +8,8 @@ Orca 워커가 함께 쓰는 스킬이다. Claude와 Antigravity가 같은 파�
 | [`evidence-review`](evidence-review/SKILL.md) | 스펙이나 코드 변경을 리뷰할 때 |
 | [`stacked-pr`](stacked-pr/SKILL.md) | 아직 머지되지 않은 PR 위에 PR을 쌓을 때 |
 | [`author-verify-skill`](author-verify-skill/SKILL.md) | 앱을 실제로 돌려 확인하는 `verify-<app>` 스킬을 만들 때 |
+| [`issue-worker-protocol`](issue-worker-protocol/SKILL.md) | 워커가 Linear 이슈의 스펙을 쓰거나 구현하거나 수정할 때 |
+| [`linear-roadmap-harness`](linear-roadmap-harness/SKILL.md) | Orchestrator가 로드맵을 계획, 배정, 리뷰, 마무리할 때 |
 
 ## Dispatch 첫 줄
 
@@ -32,9 +34,9 @@ node harness/bin/skills-ctl.mjs sync             # 설치 또는 갱신
 
 ## 스킬 추가
 
-- 이 폴더에 `<name>/SKILL.md`만 추가한다. 설치 코드는 고치지 않는다. 로드맵 운영이나 이슈 진행 절차 스킬도 같은 방법으로 들어온다.
+- 이 폴더에 `<name>/SKILL.md`만 추가한다. 설치 코드는 고치지 않는다.
 - frontmatter는 `name`과 한 줄짜리 `description`뿐이다. 본문은 영어로 쓰고 100줄, 6,000바이트를 넘지 않는다.
-- 여기 있는 네 스킬의 규칙을 다시 적지 않고 "the `worker-rules` skill"처럼 이름으로 부른다. 네 스킬은 나중에 추가된 스킬을 부르지 않는다.
-- 모델 이름과 effort는 적지 않는다. [`lib/routing.mjs`](../lib/routing.mjs)가 정한다.
+- 다른 스킬에 있는 규칙은 다시 적지 않고 "the `worker-rules` skill"처럼 이름으로 부른다. 표의 위쪽 네 스킬은 어디서나 쓰는 기본 스킬이므로 아래쪽 스킬을 부르지 않는다.
+- 모델 이름과 effort는 적지 않는다. [`lib/routing.mjs`](../lib/routing.mjs)가 정한다. `linear-roadmap-harness`의 모델 표만 예외이고, 테스트가 `lib/routing.mjs`와 같은지 확인한다.
 
 일부는 pstack에서 영향을 받았다. 출처는 [`THIRD_PARTY_NOTICES.md`](../../THIRD_PARTY_NOTICES.md)에 있다. pstack 플러그인과는 이름이 겹치지 않아 함께 설치해도 된다.
