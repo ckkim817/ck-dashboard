@@ -8,7 +8,7 @@ import path from 'node:path';
 import test from 'node:test';
 
 import { defaultBadge } from '../lib/roadmap-meta.mjs';
-import { ORCHESTRATOR, POLICY } from '../lib/routing.mjs';
+import { INHERITED_EFFORTS, ORCHESTRATOR, POLICY, workerStartFlags } from '../lib/routing.mjs';
 import { BANNED_PUNCT, GUARDS, checkSkills } from '../lib/skills.mjs';
 import { runCli } from '../test-support/cli.mjs';
 import { callsOf, createFakeOrca, loadDemo } from '../test-support/demo.mjs';
@@ -134,6 +134,26 @@ test('the model matrix in the skill and in SOUL.md equals the policy', () => {
   assert.notDeepEqual(matrixIn(broken(SOUL, '| high | xhigh | max |', '| high | high | max |')), policyMatrix(ROLES.ko));
   assert.notDeepEqual(matrixIn(broken(ORCHESTRATOR_SKILL, 'optimization | Neon', 'optimization | Opus 5.6')),
     policyMatrix(ROLES.en));
+});
+
+/** What a text says about starting Neon workers, as a list of what is missing. */
+const missingNeonRules = (text) => [
+  [/`--agent antigravity`[^\n]*`--model`[^\n]*`--effort`/, 'xhigh is inherited'],
+  [/receipt[^\n]*effort[^\n]*`xhigh`/, 'check the receipt'],
+  [/`orchestrator\.effort`/, 'own effort'],
+  [/`orca bot set/, 'switch own effort'],
+].filter(([pattern]) => !pattern.test(text)).map(([, rule]) => rule);
+
+test('the skill, SOUL.md and SETUP.md describe how Neon gets xhigh', () => {
+  const neon = POLICY.review.target;
+  assert.equal(INHERITED_EFFORTS[`${neon.agent}/${neon.model}`], 'xhigh');
+  assert.equal(workerStartFlags({ ...neon, effort: 'xhigh' }), '--agent antigravity');
+  assert.deepEqual(missingNeonRules(ORCHESTRATOR_SKILL), []);
+  assert.deepEqual(missingNeonRules(SOUL), []);
+  assert.deepEqual(missingNeonRules(broken(SOUL, '`--agent antigravity`만', '`--effort xhigh`만')), ['xhigh is inherited']);
+  assert.ok(SOUL.includes(`\`${workerStartFlags({ ...neon, effort: 'high' })}\``));
+  assert.match(SETUP, /Orca Settings > Agents > Antigravity.*`매우 높음`\(`xhigh`\)/);
+  assert.ok(ORCHESTRATOR_SKILL.includes('`startFlags') && SOUL.includes('`startFlags`'));
 });
 
 // --- one owner per rule, public repository, size ----------------------------------------------

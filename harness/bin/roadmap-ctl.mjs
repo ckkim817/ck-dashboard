@@ -14,7 +14,7 @@ import { parseArgs } from 'node:util';
 import * as mutationsModule from '../lib/mutations.mjs';
 import { createOrcaClient } from '../lib/orca.mjs';
 import { ISSUE_KEY_RE, parseMetaValue } from '../lib/roadmap-meta.mjs';
-import { ORCHESTRATOR, allowedEfforts } from '../lib/routing.mjs';
+import { ORCHESTRATOR, allowedEfforts, orchestratorEffort, workerStartFlags } from '../lib/routing.mjs';
 import { RoadmapError, SCHEMA_VERSION, fetchRoadmapSnapshot } from '../lib/sync.mjs';
 
 // realpath, so that a symlinked roadmap-ctl still finds its own harness.
@@ -32,7 +32,7 @@ const USAGE = `Usage: roadmap-ctl <command> [options]
   dep add <KEY> (--blocked-by | --blocks | --related | --soft) <KEY2> [--force]
   dep rm  <KEY> (--blocked-by | --blocks | --related | --soft) <KEY2>
   dashboard start|stop|status|open [--port <n>]
-  bot apply <bot-name> [--soul-path <path>] [--effort high] [--dry-run]
+  bot apply <bot-name> [--soul-path <path>] [--effort high|xhigh] [--dry-run]
   install [--bin-dir <dir>]
   --help | --version
 
@@ -124,13 +124,18 @@ function toReadyReport(snapshot) {
   const byKey = new Map(snapshot.issues.map((issue) => [issue.identifier, issue]));
   const ready = snapshot.dag.ready.map((key) => byKey.get(key));
   const keysOf = (issues) => issues.map((issue) => issue.identifier);
+  const handled = snapshot.issues.filter((issue) => issue.isReady || issue.status === 'active');
+  // Active issues still need workers for their later stages, and a blocked one may be stacked on its parent.
+  const open = snapshot.issues.filter((issue) => issue.status === 'todo' || issue.status === 'active');
   return {
     schemaVersion: SCHEMA_VERSION,
     generatedAt: snapshot.generatedAt,
     scope: snapshot.scope,
-    orchestrator: ORCHESTRATOR,
+    orchestrator: { ...ORCHESTRATOR, effort: orchestratorEffort(handled.map((issue) => issue.complexity)) },
     ready: ready.map(({ identifier, title, url, lane, code, complexity, domain, phase, wave, inFlight, routing }) => (
       { identifier, title, url, lane, code, complexity, domain, phase, wave, inFlight, routing })),
+    startFlags: Object.fromEntries(open.map(({ identifier, routing: { brainstorm, impl, review } }) => (
+      [identifier, { brainstorm: workerStartFlags(brainstorm), impl: workerStartFlags(impl), review: workerStartFlags(review) }]))),
     dispatchable: keysOf(ready.filter((issue) => !issue.inFlight)),
     inFlight: keysOf(ready.filter((issue) => issue.inFlight)),
     active: snapshot.dag.active,

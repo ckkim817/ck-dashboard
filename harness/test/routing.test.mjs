@@ -1,7 +1,9 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-import { EFFORT_CAPS, ORCHESTRATOR, POLICY, allowedEfforts, routeModels } from '../lib/routing.mjs';
+import {
+  EFFORT_CAPS, INHERITED_EFFORTS, ORCHESTRATOR, POLICY, allowedEfforts, orchestratorEffort, routeModels, workerStartFlags,
+} from '../lib/routing.mjs';
 
 const NEON = 'antigravity/gemini-4-neon';
 const OPUS = 'claude/claude-opus-5-6';
@@ -23,14 +25,14 @@ test('all 20 combinations follow the policy matrix', () => {
     const expected = [
       [brainstorm, OPUS, author, author],
       [impl, OPUS, author, author],
-      [review, NEON, GENERAL[complexity], 'high'],
+      [review, NEON, GENERAL[complexity], GENERAL[complexity]],
     ];
     for (const [route, ref, intendedEffort, effort] of expected) {
       assert.equal(route.ref, ref, name);
       assert.equal(`${route.agent}/${route.model}`, ref, name);
       assert.equal(route.intendedEffort, intendedEffort, name);
       assert.equal(route.effort, effort, name);
-      assert.equal(route.effortCapped, effort !== intendedEffort, name);
+      assert.equal(route.effortCapped, false, name);
     }
     assert.equal(review.recheckEffort, 'high', name);
   }
@@ -49,13 +51,29 @@ test('the policy names six roles and only two models', () => {
   ]);
 });
 
-test('the orchestrator runs at high and only Neon has a cap', () => {
-  assert.deepEqual(ORCHESTRATOR, {
-    agent: 'antigravity', model: 'gemini-4-neon', effort: 'high', decompositionEffort: 'high', ref: NEON,
-  });
+test('Neon runs up to xhigh, Opus up to max', () => {
   assert.deepEqual(Object.keys(EFFORT_CAPS), [NEON]);
-  assert.deepEqual(allowedEfforts(NEON), ['high']);
+  assert.deepEqual(allowedEfforts(NEON), ['high', 'xhigh']);
   assert.deepEqual(allowedEfforts(OPUS), ['high', 'xhigh', 'max']);
+});
+
+test('worker-start gets every flag, except where the effort must be inherited', () => {
+  assert.deepEqual(INHERITED_EFFORTS, { [NEON]: 'xhigh' });
+  const flagsOf = (issue) => Object.values(routeModels(issue)).map(workerStartFlags);
+  const opus = (effort) => `--agent claude --model claude-opus-5-6 --effort ${effort}`;
+  const neonHigh = '--agent antigravity --model gemini-4-neon --effort high';
+  assert.deepEqual(flagsOf({ complexity: 'low' }), [opus('high'), opus('high'), neonHigh]);
+  assert.deepEqual(flagsOf({ complexity: 'medium', domain: 'frontend' }), [opus('xhigh'), opus('xhigh'), neonHigh]);
+  assert.deepEqual(flagsOf({ complexity: 'high' }), [opus('xhigh'), opus('xhigh'), '--agent antigravity']);
+  assert.deepEqual(flagsOf({ complexity: 'high', domain: 'frontend' }), [opus('max'), opus('max'), '--agent antigravity']);
+});
+
+test('the orchestrator runs at xhigh only while it handles a high-complexity issue', () => {
+  assert.deepEqual(ORCHESTRATOR, {
+    agent: 'antigravity', model: 'gemini-4-neon', effort: 'high', decompositionEffort: 'xhigh', ref: NEON,
+  });
+  assert.equal(orchestratorEffort(['low', ' High ', 'medium']), 'xhigh');
+  for (const complexities of [[], ['low', 'medium'], [undefined, null, 'huge']]) assert.equal(orchestratorEffort(complexities), 'high');
 });
 
 test('unknown values fall back to medium and non-frontend', () => {

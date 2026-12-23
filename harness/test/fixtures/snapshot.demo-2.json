@@ -278,9 +278,9 @@
         "review": {
           "agent": "antigravity",
           "model": "gemini-4-neon",
-          "effort": "high",
+          "effort": "xhigh",
           "intendedEffort": "xhigh",
-          "effortCapped": true,
+          "effortCapped": false,
           "ref": "antigravity/gemini-4-neon",
           "recheckEffort": "high"
         }
@@ -630,9 +630,9 @@
         "review": {
           "agent": "antigravity",
           "model": "gemini-4-neon",
-          "effort": "high",
+          "effort": "xhigh",
           "intendedEffort": "xhigh",
-          "effortCapped": true,
+          "effortCapped": false,
           "ref": "antigravity/gemini-4-neon",
           "recheckEffort": "high"
         }
@@ -861,9 +861,9 @@
         "review": {
           "agent": "antigravity",
           "model": "gemini-4-neon",
-          "effort": "high",
+          "effort": "xhigh",
           "intendedEffort": "xhigh",
-          "effortCapped": true,
+          "effortCapped": false,
           "ref": "antigravity/gemini-4-neon",
           "recheckEffort": "high"
         }
