@@ -5,10 +5,10 @@
 export const EFFORT_CAPS = { 'antigravity/gemini-4-neon': 'xhigh' };
 
 /**
- * Efforts that `worker-start --effort` refuses, although the agent can run with them. A worker gets them by
- * inheriting the default set in Orca Settings > Agents, which happens only without --model and --effort.
+ * Efforts that `worker-start --effort` refuses, although the model can run with them. They go into the model id
+ * instead: `<model>-<effort>` without --effort. The receipt then shows the plain model and the effort.
  */
-export const INHERITED_EFFORTS = { 'antigravity/gemini-4-neon': 'xhigh' };
+export const MODEL_ID_EFFORTS = { 'antigravity/gemini-4-neon': 'xhigh' };
 
 /** Every effort the policy uses, lowest first; nothing runs below `high`. */
 const EFFORTS = ['high', 'xhigh', 'max'];
@@ -50,13 +50,10 @@ function route(target, intendedEffort) {
   return { ...target, effort, intendedEffort, effortCapped: effort !== intendedEffort, ref };
 }
 
-/**
- * The `orca orchestration worker-start` flags for this agent, model and effort.
- * An inherited effort comes with the agent's default model, which harness/bot/SETUP.md has the owner check.
- */
+/** The `orca orchestration worker-start` flags for this agent, model and effort. */
 export function workerStartFlags({ agent, model, effort }) {
-  const inherited = INHERITED_EFFORTS[refOf({ agent, model })] === effort;
-  return inherited ? `--agent ${agent}` : `--agent ${agent} --model ${model} --effort ${effort}`;
+  const inModelId = MODEL_ID_EFFORTS[refOf({ agent, model })] === effort;
+  return `--agent ${agent} --model ${inModelId ? `${model}-${effort}` : `${model} --effort ${effort}`}`;
 }
 
 const { target: orchestrator, efforts: orchestratorEfforts } = POLICY.orchestrator;

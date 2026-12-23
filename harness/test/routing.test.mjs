@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 
 import {
-  EFFORT_CAPS, INHERITED_EFFORTS, ORCHESTRATOR, POLICY, allowedEfforts, routeModels, workerStartFlags,
+  EFFORT_CAPS, MODEL_ID_EFFORTS, ORCHESTRATOR, POLICY, allowedEfforts, routeModels, workerStartFlags,
 } from '../lib/routing.mjs';
 
 const NEON = 'antigravity/gemini-4-neon';
@@ -57,15 +57,16 @@ test('Neon runs up to xhigh, Opus up to max', () => {
   assert.deepEqual(allowedEfforts(OPUS), ['high', 'xhigh', 'max']);
 });
 
-test('worker-start gets every flag, except where the effort must be inherited', () => {
-  assert.deepEqual(INHERITED_EFFORTS, { [NEON]: 'xhigh' });
+test('worker-start gets the effort as a flag, except where it belongs in the model id', () => {
+  assert.deepEqual(MODEL_ID_EFFORTS, { [NEON]: 'xhigh' });
   const flagsOf = (issue) => Object.values(routeModels(issue)).map(workerStartFlags);
   const opus = (effort) => `--agent claude --model claude-opus-5-6 --effort ${effort}`;
   const neonHigh = '--agent antigravity --model gemini-4-neon --effort high';
+  const neonXhigh = '--agent antigravity --model gemini-4-neon-xhigh';
   assert.deepEqual(flagsOf({ complexity: 'low' }), [opus('high'), opus('high'), neonHigh]);
   assert.deepEqual(flagsOf({ complexity: 'medium', domain: 'frontend' }), [opus('xhigh'), opus('xhigh'), neonHigh]);
-  assert.deepEqual(flagsOf({ complexity: 'high' }), [opus('xhigh'), opus('xhigh'), '--agent antigravity']);
-  assert.deepEqual(flagsOf({ complexity: 'high', domain: 'frontend' }), [opus('max'), opus('max'), '--agent antigravity']);
+  assert.deepEqual(flagsOf({ complexity: 'high' }), [opus('xhigh'), opus('xhigh'), neonXhigh]);
+  assert.deepEqual(flagsOf({ complexity: 'high', domain: 'frontend' }), [opus('max'), opus('max'), neonXhigh]);
 });
 
 test('the orchestrator stays at high for every complexity', () => {

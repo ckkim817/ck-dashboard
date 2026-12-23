@@ -121,7 +121,7 @@ test('ready --json gives the worker-start flags of every open issue', async () =
   assert.deepEqual(flags['DEMO-6'], {
     brainstorm: '--agent claude --model claude-opus-5-6 --effort max',
     impl: '--agent claude --model claude-opus-5-6 --effort max',
-    review: '--agent antigravity',
+    review: '--agent antigravity --model gemini-4-neon-xhigh',
   });
   assert.equal(flags['DEMO-4'].review, '--agent antigravity --model gemini-4-neon --effort high');
   assert.ok((await flagsOf(loadDemo()))['DEMO-3'], 'an active issue is not ready, but its later stages need workers');
@@ -132,7 +132,7 @@ test('ready --json keeps the orchestrator at high while a high-complexity issue 
   for (const state of ['Todo', 'In Progress']) {
     setState(demo, 'DEMO-6', state);
     const { json: { result } } = await runCli(['ready', '--parent', PARENT, '--json'], { orca: createFakeOrca(demo) });
-    assert.equal(result.startFlags['DEMO-6'].review, '--agent antigravity', 'DEMO-6 has high complexity');
+    assert.equal(result.startFlags['DEMO-6'].review, '--agent antigravity --model gemini-4-neon-xhigh', 'DEMO-6 has high complexity');
     assert.equal(result.orchestrator.effort, 'high', state);
   }
 });

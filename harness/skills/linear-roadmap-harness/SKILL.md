@@ -58,7 +58,7 @@ You coordinate; Orca workers do the repo work. See `roadmap-ctl --help`.
    | Frontend design and UI | Opus 5.6 | high | xhigh | max |
    | Feedback and optimization | Neon | high | high | xhigh |
 
-   A Neon worker only inherits `xhigh` from Orca Settings: pass `--agent antigravity` without `--model` and `--effort`. If the receipt shows another effort than `xhigh`, ask the owner to fix the setting. For `high`, pass all three flags.
+   `worker-start` refuses `--effort xhigh` for Neon. Append `-xhigh` to the model ID and leave out `--effort`; the receipt must show Neon with effort `xhigh`. For `high`, pass `--model` and `--effort`.
 
    Your own effort stays `high`, also while a high complexity issue is active.
 8. **Loops.** One reviewer who did not write the work. Findings go to the worker who did, the fix back to the same reviewer. Take a suggestion only if it stays inside the AC. After three `fail` verdicts in one loop, ask the owner.

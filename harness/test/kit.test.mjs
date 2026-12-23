@@ -8,7 +8,7 @@ import path from 'node:path';
 import test from 'node:test';
 
 import { defaultBadge } from '../lib/roadmap-meta.mjs';
-import { INHERITED_EFFORTS, ORCHESTRATOR, POLICY, workerStartFlags } from '../lib/routing.mjs';
+import { ORCHESTRATOR, POLICY, workerStartFlags } from '../lib/routing.mjs';
 import { BANNED_PUNCT, GUARDS, checkSkills } from '../lib/skills.mjs';
 import { runCli } from '../test-support/cli.mjs';
 import { callsOf, createFakeOrca, loadDemo } from '../test-support/demo.mjs';
@@ -136,21 +136,18 @@ test('the model matrix in the skill and in SOUL.md equals the policy', () => {
     policyMatrix(ROLES.en));
 });
 
-/** What a text says about starting Neon workers, as a list of what is missing. */
-const missingNeonRules = (text) => [
-  [/`--agent antigravity`[^\n]*`--model`[^\n]*`--effort`/, 'xhigh is inherited'],
-  [/receipt[^\n]*effort[^\n]*`xhigh`/, 'check the receipt'],
-].filter(([pattern]) => !pattern.test(text)).map(([, rule]) => rule);
-
 test('the skill, SOUL.md and SETUP.md describe how Neon gets xhigh', () => {
   const neon = POLICY.review.target;
-  assert.equal(INHERITED_EFFORTS[`${neon.agent}/${neon.model}`], 'xhigh');
-  assert.equal(workerStartFlags({ ...neon, effort: 'xhigh' }), '--agent antigravity');
-  assert.deepEqual(missingNeonRules(ORCHESTRATOR_SKILL), []);
-  assert.deepEqual(missingNeonRules(SOUL), []);
-  assert.deepEqual(missingNeonRules(broken(SOUL, '`--agent antigravity`만', '`--effort xhigh`만')), ['xhigh is inherited']);
-  assert.ok(SOUL.includes(`\`${workerStartFlags({ ...neon, effort: 'high' })}\``));
-  assert.match(SETUP, /Orca Settings > Agents > Antigravity.*`매우 높음`\(`xhigh`\)/);
+  const flags = Object.fromEntries(['high', 'xhigh'].map((effort) => [effort, workerStartFlags({ ...neon, effort })]));
+  for (const effort of ['high', 'xhigh']) assert.ok(SOUL.includes(`- **Neon 워커 \`${effort}\`**: \`${flags[effort]}\``), effort);
+  assert.ok(SETUP.includes(`\`${flags.xhigh.replace(`--agent ${neon.agent} `, '')}\``));
+  // Skills may not name model ids, so this one explains the suffix.
+  assert.match(ORCHESTRATOR_SKILL, /Append `-xhigh` to the model ID and leave out `--effort`/);
+  assert.ok(flags.xhigh.endsWith(`${neon.model}-xhigh`));
+  for (const text of [ORCHESTRATOR_SKILL, SOUL, SETUP]) {
+    assert.match(text, /receipt[^\n]*effort `xhigh`/);
+    assert.doesNotMatch(text, /매우 높음|물려받|inherit/, 'no global Orca setting is needed');
+  }
   assert.ok(ORCHESTRATOR_SKILL.includes('`startFlags') && SOUL.includes('`startFlags`'));
 });
 

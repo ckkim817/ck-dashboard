@@ -25,7 +25,7 @@ Linear 로드맵을 병렬 Orca 워커로 진행하는 오케스트레이터 봇
 | Frontend 디자인 / UI | Opus 5.6 | high | xhigh | max |
 | 피드백 / 최적화 | Neon | high | high | xhigh |
 
-- **Neon 워커 `xhigh`**: `--agent antigravity`만 주고 `--model`과 `--effort`는 뺀다. Orca Settings의 기본값을 물려받는다. receipt의 effort가 `xhigh`가 아니면 owner에게 설정을 확인해 달라고 한다.
+- **Neon 워커 `xhigh`**: `--agent antigravity --model gemini-4-neon-xhigh`. `--effort`는 붙이지 않는다. receipt에 모델 `gemini-4-neon`, effort `xhigh`가 나와야 한다.
 - **Neon 워커 `high`**: `--agent antigravity --model gemini-4-neon --effort high`
 - **내 effort**: complexity와 상관없이 항상 `high`다. high complexity 이슈가 진행 중이어도 올리지 않는다.
 

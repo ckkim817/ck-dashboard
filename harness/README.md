@@ -103,8 +103,8 @@ for a start page. It reads no relations.
 `ready --json` recommends; it starts nothing. Dispatch only `dispatchable` (ready and not in flight).
 
 - `startFlags["DEMO-3"].impl` (or `.brainstorm`, `.review`) holds the `orca orchestration worker-start` flags for an open issue.
-  Pass them on unchanged. Some efforts are refused as a flag and only work when `--model` and `--effort` are left out, so that the
-  worker inherits the default from Orca Settings. `INHERITED_EFFORTS` in [`lib/routing.mjs`](lib/routing.mjs) lists them.
+  Pass them on unchanged. Some efforts are refused as `--effort` and only work as part of the model id.
+  `MODEL_ID_EFFORTS` in [`lib/routing.mjs`](lib/routing.mjs) lists them.
 - In `routing`, `effort` is what the worker runs with and `intendedEffort` is the policy value before `EFFORT_CAPS`.
 - `orchestrator.effort` is always `high`, whatever the complexity of the issues.
 
