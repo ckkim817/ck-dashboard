@@ -1,0 +1,218 @@
+// Keeps the orchestrator kit (two skills, bot/, AGENTS.md) in step with the code it describes.
+// Each check is a function from text to a list of problems, so that it can also be shown to fail.
+
+import assert from 'node:assert/strict';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync } from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import test from 'node:test';
+
+import { defaultBadge } from '../lib/roadmap-meta.mjs';
+import { ORCHESTRATOR, POLICY } from '../lib/routing.mjs';
+import { BANNED_PUNCT, GUARDS, checkSkills } from '../lib/skills.mjs';
+import { runCli } from '../test-support/cli.mjs';
+import { callsOf, createFakeOrca, loadDemo } from '../test-support/demo.mjs';
+
+const HARNESS = path.join(import.meta.dirname, '..');
+const read = (file) => readFileSync(path.join(HARNESS, file), 'utf8');
+
+const ORCHESTRATOR_SKILL = read('skills/linear-roadmap-harness/SKILL.md');
+const WORKER_SKILL = read('skills/issue-worker-protocol/SKILL.md');
+const SOUL = read('bot/SOUL.md');
+const SETUP = read('bot/SETUP.md');
+const AGENTS = read('../AGENTS.md');
+
+const lineCount = (text) => text.replace(/\n$/, '').split('\n').length;
+
+/** `text` with one passage replaced; fails when the passage is gone, so no negative case goes stale. */
+function broken(text, from, to) {
+  assert.ok(text.includes(from), `nothing to break: ${from}`);
+  return text.replace(from, to);
+}
+
+// --- roadmap-ctl commands ---------------------------------------------------------------------
+
+/** Command name -> flags it takes, read from the usage text. */
+function readUsage(usage) {
+  const entries = usage.slice(0, usage.indexOf('\n  --help')).split(/\n(?= {2}[a-z])/).slice(1).map((entry) => entry.trim());
+  return new Map(entries.map((entry) => {
+    const scope = entry.includes('[scope]') ? ['--team', '--parent', '--project'] : [];
+    return [/^[a-z]+(?: [a-z]+)?(?=\s|$)|^[a-z]+/.exec(entry)[0], new Set(['--json', '--workspace', ...scope, ...entry.match(/--[a-z-]+/g) ?? []])];
+  }));
+}
+
+/** Every `roadmap-ctl ...` in code, inline or fenced, without comments and with continued lines joined. */
+function roadmapCommands(text) {
+  const fences = [...text.matchAll(/^ *(`{3,})[^\n]*\n([\s\S]*?)^ *\1 *$/gm)].map(([, , code]) => code);
+  const prose = text.replace(/^ *(`{3,})[^\n]*\n[\s\S]*?^ *\1 *$/gm, '');
+  const inline = [...prose.matchAll(/`([^`\n]+)`/g)].map(([, code]) => code);
+  return [...fences, ...inline]
+    .flatMap((code) => code.replace(/\\\n\s*/g, ' ').split('\n'))
+    .map((line) => /(?:^|\s|\/)roadmap-ctl(?:\.mjs)? +([^#]*)/.exec(line)?.[1].trim())
+    .filter(Boolean);
+}
+
+function unknownCommands(text, usage) {
+  const commands = readUsage(usage);
+  return roadmapCommands(text).filter((command) => command !== '--help').flatMap((command) => {
+    const words = command.split(/\s+/);
+    const name = [2, 1].map((count) => words.slice(0, count).join(' ')).find((candidate) => commands.has(candidate));
+    if (!name) return [`unknown command: ${command}`];
+    return words.filter((word) => /^--[a-z]/.test(word) && !commands.get(name).has(word)).map((flag) => `unknown flag ${flag}: ${command}`);
+  });
+}
+
+test('every roadmap-ctl command in the kit exists', async () => {
+  const { stdout: usage } = await runCli(['--help']);
+  const texts = { ORCHESTRATOR_SKILL, WORKER_SKILL, SOUL, SETUP };
+  for (const [name, text] of Object.entries(texts)) {
+    assert.ok(roadmapCommands(text).length > 0, name);
+    assert.deepEqual(unknownCommands(text, usage), [], name);
+  }
+
+  const problemsOf = (text) => unknownCommands(text, usage);
+  assert.equal(problemsOf(broken(ORCHESTRATOR_SKILL, 'DEMO-4 --blocked-by', 'DEMO-4 --waits-for')).length, 1);
+  assert.equal(problemsOf(broken(WORKER_SKILL, 'roadmap-ctl meta set', 'roadmap-ctl meta put')).length, 1);
+  assert.equal(problemsOf(broken(SETUP, 'roadmap-ctl.mjs install', 'roadmap-ctl.mjs setup')).length, 1);
+  assert.equal(problemsOf('`roadmap-ctl ready --soul-path x`').length, 1, 'a flag of another command');
+});
+
+// --- phases and the first dispatch line -------------------------------------------------------
+
+/** Phases an agent is told to set: the list in rule 3, `phase=<x>`, "phase `<x>`" and the worker table. */
+function phasesIn(text) {
+  const listed = /`phase` is one of ([^.]*)\./.exec(text)?.[1] ?? '';
+  const rows = [...text.matchAll(/^ *\| (?:author|implementer) .*$/gm)].map(([row]) => row).filter((row) => !row.includes('-protocol'));
+  return [
+    ...[listed, ...rows].flatMap((part) => [...part.matchAll(/`([a-z-]+)`/g)].map(([, phase]) => phase)),
+    ...[...text.matchAll(/phase(?:=| `)([a-z-]+)/g)].map(([, phase]) => phase),
+  ];
+}
+
+const unknownPhases = (text) => phasesIn(text)
+  .filter((phase) => defaultBadge(phase) === phase || phase === 'done' || phase === 'canceled');
+
+test('the skills use only phases that roadmap-ctl knows', () => {
+  assert.deepEqual(new Set(phasesIn(ORCHESTRATOR_SKILL)),
+    new Set(['backlog', 'brainstorming', 'spec-review', 'implementing', 'reviewing', 'verifying']));
+  assert.deepEqual(new Set(phasesIn(WORKER_SKILL)), new Set(['brainstorming', 'spec-review', 'implementing', 'reviewing']));
+  for (const text of [ORCHESTRATOR_SKILL, WORKER_SKILL]) assert.deepEqual(unknownPhases(text), []);
+  assert.deepEqual(unknownPhases(broken(WORKER_SKILL, '| `reviewing` |', '| `in-review` |')), ['in-review']);
+  assert.deepEqual(unknownPhases(broken(ORCHESTRATOR_SKILL, 'phase=verifying', 'phase=done')), ['done']);
+});
+
+test('the first dispatch line is the one in the skills README', () => {
+  const firstLine = (text) => /^ *(Load the worker-rules skill .*)$/m.exec(text)?.[1];
+  assert.ok(firstLine(ORCHESTRATOR_SKILL));
+  assert.equal(firstLine(ORCHESTRATOR_SKILL), firstLine(read('skills/README.md')));
+});
+
+// --- model matrix -----------------------------------------------------------------------------
+
+const MODEL_LABELS = { 'claude-opus-5-6': 'Opus 5.6', 'gemini-4-neon': 'Neon' };
+const ROLES = {
+  en: ['Orchestrator', 'Brainstorming and spec', 'Brainstorming and spec, frontend', 'Implementation', 'Frontend design and UI',
+    'Feedback and optimization'],
+  ko: ['Orchestrator', 'Brainstorming / Spec', 'Brainstorming / Spec (frontend)', '구현', 'Frontend 디자인 / UI', '피드백 / 최적화'],
+};
+
+/** Rows of the table whose header ends in low, medium, high. */
+function matrixIn(text) {
+  const table = /^ *\|[^\n]*\| low \| medium \| high \|\n[^\n]*\n((?: *\|[^\n]*\n)+)/m.exec(text)?.[1] ?? '';
+  return table.trimEnd().split('\n').map((row) => row.trim().slice(1, -1).split('|').map((cell) => cell.trim()));
+}
+
+const policyMatrix = (roles) => ['orchestrator', 'brainstorm', 'brainstormFrontend', 'impl', 'implFrontend', 'review'].map((key, i) => {
+  const { target, efforts } = POLICY[key];
+  return [roles[i], MODEL_LABELS[target.model], efforts.low, efforts.medium, efforts.high];
+});
+
+test('the model matrix in the skill and in SOUL.md equals the policy', () => {
+  assert.equal(Object.keys(POLICY).length, 6);
+  assert.deepEqual(matrixIn(ORCHESTRATOR_SKILL), policyMatrix(ROLES.en));
+  assert.deepEqual(matrixIn(SOUL), policyMatrix(ROLES.ko));
+  assert.notDeepEqual(matrixIn(broken(SOUL, '| high | xhigh | max |', '| high | high | max |')), policyMatrix(ROLES.ko));
+  assert.notDeepEqual(matrixIn(broken(ORCHESTRATOR_SKILL, 'optimization | Neon', 'optimization | Opus 5.6')),
+    policyMatrix(ROLES.en));
+});
+
+// --- one owner per rule, public repository, size ----------------------------------------------
+
+const OWNED_BY_WORKER_RULES = [/co-authored-by/i, /conventional commits/i, /middle dot/i];
+const OWNED_BY_GLOBAL_SKILLS = [...OWNED_BY_WORKER_RULES, /spec-review/i, /squash/i, /needs[ -]you/i,
+  /\b(?:opus|sonnet|haiku|neon|claude|gemini|gpt)\b/i];
+const matching = (text, patterns) => patterns.filter((pattern) => pattern.test(text)).map(String);
+
+test('rules with an owner elsewhere are not repeated', () => {
+  assert.deepEqual(matching(ORCHESTRATOR_SKILL, OWNED_BY_WORKER_RULES), []);
+  assert.deepEqual(matching(WORKER_SKILL, OWNED_BY_WORKER_RULES), []);
+  assert.deepEqual(matching(AGENTS, OWNED_BY_GLOBAL_SKILLS), []);
+  for (const copied of ['Conventional Commits', 'Squash merge', 'Needs you', 'Opus 5.6', 'spec-review', 'middle dot', 'Co-Authored-By']) {
+    assert.equal(matching(`${AGENTS}\n- ${copied}\n`, OWNED_BY_GLOBAL_SKILLS).length, 1, copied);
+  }
+});
+
+const publicProblems = (text) => matching(text, [...Object.values(GUARDS), BANNED_PUNCT]);
+
+test('the kit contains nothing a public repository must not', () => {
+  for (const text of [SOUL, SETUP, AGENTS]) assert.deepEqual(publicProblems(text), []);
+  assert.equal(publicProblems(`${SETUP}\n/Users${'/'}someone/x`).length, 1);
+  assert.equal(publicProblems(`${SOUL}\nAB${'-'}12`).length, 1);
+  assert.equal(publicProblems(`${AGENTS}\na \u2014 b`).length, 1);
+});
+
+test('both skills pass skills-ctl check', () => {
+  const { skills, problems } = checkSkills({ dir: path.join(HARNESS, 'skills') });
+  assert.deepEqual(problems, []);
+  const names = skills.map(({ name }) => name);
+  for (const name of ['linear-roadmap-harness', 'issue-worker-protocol']) assert.ok(names.includes(name), name);
+});
+
+test('AGENTS.md stays thin and covers this repository', () => {
+  assert.ok(lineCount(AGENTS) >= 5 && lineCount(AGENTS) <= 15);
+  for (const needed of ['Node 26+', 'ESM', 'npm 의존성 0개', '`cd harness && node --test`', '--experimental-test-coverage', 'Public', 'DEMO-*',
+    'SSOT', '`worker-rules`', '`issue-worker-protocol`']) {
+    assert.ok(AGENTS.includes(needed), needed);
+  }
+  assert.equal(existsSync(path.join(HARNESS, '..', 'CLAUDE.md')), false);
+});
+
+test('SOUL.md is small and ready to copy as it is', () => {
+  assert.ok(lineCount(SOUL) <= 40);
+  assert.ok(Buffer.byteLength(SOUL) <= 4000);
+  // Orca shows the first paragraph as the description of the bot and cuts it off.
+  const [title, blank, purpose, end] = SOUL.split('\n');
+  assert.match(title, /^# \S/);
+  assert.deepEqual([blank, end], ['', '']);
+  assert.ok(purpose.length > 0 && [...purpose].length <= 100);
+  // `bot apply` copies bytes; nothing would fill a placeholder in.
+  assert.doesNotMatch(SOUL, /<[^>\n]+>|\{\{|TODO/);
+});
+
+test('SETUP.md has its eight sections in order', () => {
+  assert.ok(lineCount(SETUP) <= 120);
+  assert.deepEqual([...SETUP.matchAll(/^## (.+)$/gm)].map(([, heading]) => heading), [
+    '준비물', 'CLI와 스킬 설치', '봇 만들기', '커넥터', '봇 설정 적용', '자동화', '동작 확인', '갱신, 되돌리기, 이전',
+  ]);
+});
+
+// --- bot apply --------------------------------------------------------------------------------
+
+test('bot apply installs the SOUL.md of this repository by default', async (t) => {
+  const botsDir = mkdtempSync(path.join(os.tmpdir(), 'roadmap-kit-'));
+  t.after(() => rmSync(botsDir, { recursive: true, force: true }));
+  mkdirSync(path.join(botsDir, 'DemoBot'));
+  const orca = createFakeOrca({ ...loadDemo(), bots: [{ id: 'bot-demo', name: 'DemoBot' }] });
+  const apply = async () => {
+    const { code, json } = await runCli(['bot', 'apply', 'DemoBot', '--json'], { orca, env: { ORCA_BOTS_DIR: botsDir } });
+    assert.equal(code, 0);
+    return json.result;
+  };
+
+  assert.deepEqual([(await apply()).soulChanged, readFileSync(path.join(botsDir, 'DemoBot', 'SOUL.md'), 'utf8')], [true, SOUL]);
+  const again = await apply();
+  assert.deepEqual([again.soulChanged, again.backupPath], [false, null]);
+  assert.deepEqual(readdirSync(path.join(botsDir, 'DemoBot')), ['SOUL.md']);
+  const { agent, model, effort } = ORCHESTRATOR;
+  assert.deepEqual(callsOf(orca, 'setBot'), [['DemoBot', { agent, model, effort }], ['DemoBot', { agent, model, effort }]]);
+});
