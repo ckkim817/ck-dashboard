@@ -1,0 +1,30 @@
+{
+  "DEMO-3": [
+    {
+      "id": "00000000-0000-4000-8000-000000000701",
+      "body": "휴관일 규칙은 지점마다 다를 수 있어요.",
+      "bodyTruncated": false,
+      "createdAt": "2026-01-12T10:00:00.000Z",
+      "updatedAt": "2026-01-12T10:00:00.000Z",
+      "parentId": null,
+      "user": {
+        "id": "00000000-0000-4000-8000-000000000950",
+        "displayName": "Demo Developer",
+        "avatarUrl": null
+      }
+    },
+    {
+      "id": "00000000-0000-4000-8000-000000000702",
+      "body": "지점별 달력을 인자로 받겠습니다.",
+      "bodyTruncated": false,
+      "createdAt": "2026-01-12T11:00:00.000Z",
+      "updatedAt": "2026-01-12T11:00:00.000Z",
+      "parentId": "00000000-0000-4000-8000-000000000701",
+      "user": {
+        "id": "00000000-0000-4000-8000-000000000950",
+        "displayName": "Demo Developer",
+        "avatarUrl": null
+      }
+    }
+  ]
+}

@@ -1,0 +1,12 @@
+[
+  {
+    "id": "00000000-0000-4000-8000-000000000901",
+    "name": "Demo Team",
+    "key": "DEMO",
+    "url": "https://linear.app/demo/team/DEMO/all",
+    "workspace": {
+      "id": "00000000-0000-4000-8000-000000000900",
+      "name": "demo-workspace"
+    }
+  }
+]

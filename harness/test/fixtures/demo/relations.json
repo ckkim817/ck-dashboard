@@ -1,0 +1,182 @@
+{
+  "DEMO-3": [
+    {
+      "id": "00000000-0000-4000-8000-000000000800",
+      "type": "blocks",
+      "direction": "outbound",
+      "relationship": "blocks",
+      "relatedIssue": {
+        "id": "00000000-0000-4000-8000-000000000004",
+        "identifier": "DEMO-4",
+        "title": "반납 알림 작업",
+        "url": "https://linear.app/demo/issue/DEMO-4/return-reminders"
+      }
+    },
+    {
+      "id": "00000000-0000-4000-8000-000000000801",
+      "type": "blocks",
+      "direction": "outbound",
+      "relationship": "blocks",
+      "relatedIssue": {
+        "id": "00000000-0000-4000-8000-000000000006",
+        "identifier": "DEMO-6",
+        "title": "대출 현황 화면",
+        "url": "https://linear.app/demo/issue/DEMO-6/lending-screen"
+      }
+    },
+    {
+      "id": "00000000-0000-4000-8000-000000000802",
+      "type": "blocks",
+      "direction": "outbound",
+      "relationship": "blocks",
+      "relatedIssue": {
+        "id": "00000000-0000-4000-8000-000000000005",
+        "identifier": "DEMO-5",
+        "title": "대출 API 서버",
+        "url": "https://linear.app/demo/issue/DEMO-5/lending-api"
+      }
+    }
+  ],
+  "DEMO-4": [
+    {
+      "id": "00000000-0000-4000-8000-000000000800",
+      "type": "blocks",
+      "direction": "inbound",
+      "relationship": "blockedBy",
+      "relatedIssue": {
+        "id": "00000000-0000-4000-8000-000000000003",
+        "identifier": "DEMO-3",
+        "title": "대출 규칙 엔진",
+        "url": "https://linear.app/demo/issue/DEMO-3/lending-rules"
+      }
+    },
+    {
+      "id": "00000000-0000-4000-8000-000000000804",
+      "type": "blocks",
+      "direction": "outbound",
+      "relationship": "blocks",
+      "relatedIssue": {
+        "id": "00000000-0000-4000-8000-000000000007",
+        "identifier": "DEMO-7",
+        "title": "전체 흐름 통합 검증",
+        "url": "https://linear.app/demo/issue/DEMO-7/end-to-end-check"
+      }
+    }
+  ],
+  "DEMO-5": [
+    {
+      "id": "00000000-0000-4000-8000-000000000802",
+      "type": "blocks",
+      "direction": "inbound",
+      "relationship": "blockedBy",
+      "relatedIssue": {
+        "id": "00000000-0000-4000-8000-000000000003",
+        "identifier": "DEMO-3",
+        "title": "대출 규칙 엔진",
+        "url": "https://linear.app/demo/issue/DEMO-3/lending-rules"
+      }
+    },
+    {
+      "id": "00000000-0000-4000-8000-000000000803",
+      "type": "blocks",
+      "direction": "outbound",
+      "relationship": "blocks",
+      "relatedIssue": {
+        "id": "00000000-0000-4000-8000-000000000007",
+        "identifier": "DEMO-7",
+        "title": "전체 흐름 통합 검증",
+        "url": "https://linear.app/demo/issue/DEMO-7/end-to-end-check"
+      }
+    }
+  ],
+  "DEMO-6": [
+    {
+      "id": "00000000-0000-4000-8000-000000000801",
+      "type": "blocks",
+      "direction": "inbound",
+      "relationship": "blockedBy",
+      "relatedIssue": {
+        "id": "00000000-0000-4000-8000-000000000003",
+        "identifier": "DEMO-3",
+        "title": "대출 규칙 엔진",
+        "url": "https://linear.app/demo/issue/DEMO-3/lending-rules"
+      }
+    },
+    {
+      "id": "00000000-0000-4000-8000-000000000805",
+      "type": "blocks",
+      "direction": "outbound",
+      "relationship": "blocks",
+      "relatedIssue": {
+        "id": "00000000-0000-4000-8000-000000000007",
+        "identifier": "DEMO-7",
+        "title": "전체 흐름 통합 검증",
+        "url": "https://linear.app/demo/issue/DEMO-7/end-to-end-check"
+      }
+    }
+  ],
+  "DEMO-7": [
+    {
+      "id": "00000000-0000-4000-8000-000000000806",
+      "type": "related",
+      "direction": "outbound",
+      "relationship": "relatedTo",
+      "relatedIssue": {
+        "id": "00000000-0000-4000-8000-000000000008",
+        "identifier": "DEMO-8",
+        "title": "도서 추천 실험",
+        "url": "https://linear.app/demo/issue/DEMO-8/recommendations"
+      }
+    },
+    {
+      "id": "00000000-0000-4000-8000-000000000803",
+      "type": "blocks",
+      "direction": "inbound",
+      "relationship": "blockedBy",
+      "relatedIssue": {
+        "id": "00000000-0000-4000-8000-000000000005",
+        "identifier": "DEMO-5",
+        "title": "대출 API 서버",
+        "url": "https://linear.app/demo/issue/DEMO-5/lending-api"
+      }
+    },
+    {
+      "id": "00000000-0000-4000-8000-000000000804",
+      "type": "blocks",
+      "direction": "inbound",
+      "relationship": "blockedBy",
+      "relatedIssue": {
+        "id": "00000000-0000-4000-8000-000000000004",
+        "identifier": "DEMO-4",
+        "title": "반납 알림 작업",
+        "url": "https://linear.app/demo/issue/DEMO-4/return-reminders"
+      }
+    },
+    {
+      "id": "00000000-0000-4000-8000-000000000805",
+      "type": "blocks",
+      "direction": "inbound",
+      "relationship": "blockedBy",
+      "relatedIssue": {
+        "id": "00000000-0000-4000-8000-000000000006",
+        "identifier": "DEMO-6",
+        "title": "대출 현황 화면",
+        "url": "https://linear.app/demo/issue/DEMO-6/lending-screen"
+      }
+    }
+  ],
+  "DEMO-8": [
+    {
+      "id": "00000000-0000-4000-8000-000000000806",
+      "type": "related",
+      "direction": "inbound",
+      "relationship": "relatedTo",
+      "relatedIssue": {
+        "id": "00000000-0000-4000-8000-000000000007",
+        "identifier": "DEMO-7",
+        "title": "전체 흐름 통합 검증",
+        "url": "https://linear.app/demo/issue/DEMO-7/end-to-end-check"
+      }
+    }
+  ]
+}

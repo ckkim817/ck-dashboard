@@ -1,0 +1,32 @@
+{
+  "run_demo_a": [
+    {
+      "id": "task_demo_1",
+      "status": "dispatched",
+      "title": "DEMO-3 Stage 3: lending rules",
+      "dispatchId": "ctx_demo_1"
+    },
+    {
+      "id": "task_demo_2",
+      "status": "completed",
+      "title": "DEMO-3 Spec Feedback #2"
+    },
+    {
+      "id": "task_demo_3",
+      "status": "completed",
+      "title": "DEMO-3 Spec Revision #1"
+    }
+  ],
+  "run_demo_b": [
+    {
+      "id": "task_demo_4",
+      "status": "blocked",
+      "title": "DEMO-6 UI brainstorm"
+    },
+    {
+      "id": "task_demo_5",
+      "status": "completed",
+      "title": "Read-only look at the demo workspace"
+    }
+  ]
+}

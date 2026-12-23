@@ -1,0 +1,15 @@
+[
+  {
+    "id": "run_demo_a",
+    "objective": "Execute the DEMO-2 roadmap"
+  },
+  {
+    "id": "run_demo_b",
+    "objective": "Early exploration"
+  },
+  {
+    "id": "run_legacy_local",
+    "objective": "Legacy orchestration state (inspect only)",
+    "legacy": true
+  }
+]
