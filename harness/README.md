@@ -11,6 +11,11 @@ lib/orca.mjs           the only module that starts the Orca CLI
 lib/sync.mjs           fetch and assemble Snapshot v1 and the workspace overview
 lib/mutations.mjs      create roadmaps and issues, edit metadata and dependencies
 bin/roadmap-ctl.mjs    the command line interface
+dashboard/server.mjs   the local HTTP server: process, request checks, routes
+dashboard/http.mjs     request parsing, error mapping, responses, static files
+dashboard/cache.mjs    time to live and single-flight cache
+dashboard/demo-snapshot.mjs   the invented roadmap behind /api/demo
+dashboard/public/      the web page, served as it is
 ```
 
 ## Use
@@ -110,24 +115,83 @@ for a start page. It reads no relations.
 
 ## Dashboard server
 
-`dashboard start` runs `harness/dashboard/server.mjs --port <n> --host 127.0.0.1`. That file is not part of this package yet; until
-it exists the command exits with `dashboard_not_installed`. The server has to:
+```sh
+roadmap-ctl dashboard open                      # starts the server if needed and opens http://127.0.0.1:4321/
+node harness/dashboard/server.mjs --port 0      # in the foreground, on any free port
+```
 
-- answer `GET /api/health` with status 200 and
-  `{ "ok": true, "service": "roadmap-dashboard", "pid": <number>, "port": <number>, "schemaVersion": 1 }`
-- exit on SIGTERM
+The server listens on `127.0.0.1` only. It uses the `ROADMAP_*` scope variables of the environment it was started in. SIGTERM and SIGINT
+end it with exit code 0, after running requests and writes have had up to 4 seconds to finish. `dashboard stop` signals a process only when
+`/api/health` confirms its pid.
 
-`dashboard stop` signals a process only when this answer confirms its pid.
+Answers have the same shape as `--json`: `{ "ok": true, "result": … }` or `{ "ok": false, "error": { "code", "message", "data"? } }`.
+Decide by status and `code`; messages may change.
+
+| Route | Query or JSON body (`?` = optional) | Result |
+| -- | -- | -- |
+| `GET /api/health` | | see below |
+| `GET /api/overview` | `workspace?`, `refresh=1?` | `fetchWorkspaceOverview()` |
+| `GET /api/snapshot` | `parent?`, `team?`, `project?`, `workspace?`, `include?`, `refresh=1?` | Snapshot v1 |
+| `GET /api/demo` | | Snapshot v1 with `source: "sample"` |
+| `POST /api/roadmaps` | `title`, `team?`, `lanes?`, `repo?`, `summary?`, `overview?` | 201 `{ identifier, url }` |
+| `POST /api/issues` | `parent`, `title`, `body?`, `state?`, `meta?`, `blockedBy?`, `blocks?`, `softDeps?` | 201 `{ identifier, url, warnings }` |
+| `PATCH /api/issues/:key/meta` | `meta` (`null` deletes a key) | `{ identifier, changed, meta }` |
+| `POST /api/issues/:key/deps` | `kind`, `other`, `force?` | `{ changed }` |
+| `DELETE /api/issues/:key/deps` | `kind`, `other` | `{ changed }` |
+
+- `/api/health` is not wrapped: `{ "ok": true, "service": "roadmap-dashboard", "pid", "port", "schemaVersion": 1, "defaultScope": { "workspace",
+  "team", "parent", "project" } }`. `defaultScope` holds the environment scope, `null` where nothing is set. It never waits for Orca.
+- `parent`, `team` or `project` in the query replaces the whole environment scope, as on the command line. `parent` and `project` exclude
+  each other. `include` is `comments`, `attachments` or both, separated by a comma.
+- The overview covers `workspace`, else `ROADMAP_WORKSPACE`, else all workspaces.
+- `kind` is `blocked-by`, `blocks`, `related` or `soft`. `force` skips the cycle check.
+- Every write also takes `workspace?`, by default `ROADMAP_WORKSPACE`. Leave out optional fields instead of sending `null`.
+- Unknown, repeated or empty query parameters and unknown fields are refused with `invalid_argument` and `data.field`.
+- Writes need `Content-Type: application/json` and at most 256 KiB. `HEAD` works wherever `GET` does.
+
+### Freshness
+
+Snapshots are cached for 30 seconds and overviews for 60. Simultaneous requests for the same data share one read. `refresh=1` reads again.
+Writes run one at a time, and each one empties the cache, so a plain `GET` after a write is always current.
+
+Snapshot and overview answers carry `X-Roadmap-Cache` (`hit`, `miss`, or `join` for a shared read) and `X-Roadmap-Generated-At`. Their `ETag`,
+like the one of the demo, ignores `generatedAt`: send it back as `If-None-Match` and unchanged content is answered with 304. To follow a
+roadmap, poll about once a minute while the page is visible.
+
+### Errors
+
+| Status | Codes |
+| -- | -- |
+| 400 | `invalid_argument`, `invalid_json`, `invalid_meta_value`, `scope_required`, `ambiguous_workspace`, invalid values reported by Orca |
+| 403 | `forbidden_host`, `forbidden_origin` |
+| 404, 405 | `not_found`, `method_not_allowed` |
+| 409 | `would_create_cycle`, `cycle_check_incomplete` |
+| 413, 415 | `body_too_large`, `unsupported_media_type` |
+| 500 | `internal`; the details are in the log |
+| 502 | `partial_failure`, `meta_verify_failed`, `dep_remove_failed`, `relations_unavailable`, any other Orca or Linear error |
+| 503, 504 | Orca or Linear is not available, limits the rate (`Retry-After`), or does not answer in time |
+
+The full table is `STATUS_BY_CODE` in [`dashboard/http.mjs`](dashboard/http.mjs). Never repeat a write automatically: after `partial_failure`
+the issue exists (`data.created`), and only the relations in `data.failed` are missing.
+
+### Security
+
+- Every request needs `Host: 127.0.0.1:<port>` or `localhost:<port>`. API requests with a foreign `Origin` or `Sec-Fetch-Site` are refused, and
+  no answer allows CORS. Other programs of the same user are trusted; they can run Orca themselves.
+- The content security policy allows only files of this server. Inline scripts, inline `<style>`, `style` attributes and remote images do
+  not work; `element.style.left = …` and SVG attributes do.
+- Files come from `dashboard/public/`. Names that begin with a dot and links that lead out of it are not served. There is no fallback to
+  `index.html`, so a page keeps its state in the query or the hash.
 
 ## Tests
 
 ```sh
 cd harness
 node --test
-node --test --experimental-test-coverage --test-coverage-include='lib/**' --test-coverage-lines=85
+node --test --experimental-test-coverage --test-coverage-include='lib/**' --test-coverage-include='dashboard/*.mjs' --test-coverage-lines=85
 ```
 
-Tests use no network, no Orca and no Linear. All issue data in `test/fixtures/demo` is invented. Never commit recorded responses.
+Tests use no network beyond `127.0.0.1`, no Orca and no Linear. All issue data in `test/fixtures/demo` is invented. Never commit recorded responses.
 Shared helpers are in `test-support/`, because `node --test` runs every file below `test/`.
 
 A read-only check against a real roadmap is skipped unless you ask for it:
