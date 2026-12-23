@@ -10,7 +10,7 @@ Linear 로드맵을 운영하는 Orca 봇을 새 컴퓨터에 설치하는 순�
 - 봇과 워커가 쓸 에이전트 CLI. 필요한 에이전트는 [`lib/routing.mjs`](../lib/routing.mjs)의 `POLICY`에 있다.
 - Orca Settings > Agents > Antigravity에서 추론 수준을 `매우 높음`(`xhigh`)으로 둔다. 한 번만 하면 된다. 기본 모델이 Neon인지도 `orca agent models --agent antigravity --json`의 `isDefault`로 확인한다.
 
-마지막 설정이 필요한 이유는 `worker-start`가 Neon의 `--effort xhigh`를 `invalid_argument`로 거부하기 때문이다. `--model`과 `--effort`를 빼고 시작한 워커는 이 기본값을 물려받아 `xhigh`로 실행된다(Orca 1.4.321에서 확인). receipt에는 effort만 나오고 모델은 비어 있으므로 기본 모델은 여기서 미리 확인해야 한다. `high`로 돌릴 워커는 `--model gemini-4-neon --effort high`를 항상 함께 준다.
+마지막 설정은 high complexity 리뷰 워커를 위한 것이다. `worker-start`가 Neon의 `--effort xhigh`를 `invalid_argument`로 거부하므로, `--model`과 `--effort`를 빼고 시작해 이 기본값을 물려받게 한다(Orca 1.4.321에서 확인). receipt에는 effort만 나오고 모델은 비어 있으므로 기본 모델은 여기서 미리 확인해야 한다. `high`로 돌릴 워커는 `--model gemini-4-neon --effort high`를 항상 함께 준다.
 
 ## CLI와 스킬 설치
 
@@ -66,9 +66,15 @@ GitHub와 Linear는 필수, Slack은 선택이다.
 | -- | -- | -- |
 | `bot_not_found` | 3 | Orca에서 봇을 먼저 만들거나 이름을 확인한다 |
 | `soul_not_found` | 3 | `--soul-path`가 가리키는 파일을 확인한다 |
-| `invalid_argument` | 2 | 봇 이름 규칙과 모델이 받는 `--effort` 값을 확인한다 |
+| `invalid_argument` | 2 | 봇 이름 규칙을 확인한다. `--effort`는 `high`만 받는다 |
 
-기본 effort는 `high`다. 진행 중인 high complexity 이슈가 있으면 `--effort xhigh`를 붙인다. 다시 적용할 때도 붙이지 않으면 `high`로 돌아간다. 평소에는 봇이 `orca bot set --bot <bot-name> --effort <high|xhigh>`로 직접 바꾸고, 바꾼 값은 다음 채팅부터 적용된다.
+봇의 effort는 이슈의 complexity와 상관없이 `high`로 고정한다. `bot apply`가 아래 명령과 같은 설정을 하므로, 나중에 봇의 모델이나 effort가 바뀌었을 때만 따로 실행한다. `<bot-name>`은 예를 들어 `Orchestrator`다.
+
+```sh
+orca bot set --bot <bot-name> --agent antigravity --model gemini-4-neon --effort high
+```
+
+명시한 값이므로 `준비물`에서 `매우 높음`으로 둔 Antigravity 기본값을 물려받지 않는다. 바꾼 값은 다음 채팅부터 적용된다.
 
 `SOUL.md`는 그대로 복사되며 placeholder를 채워 주지 않는다. 다른 내용이 필요하면 파일을 따로 두고 `--soul-path <path>`로 준다.
 

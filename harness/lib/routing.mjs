@@ -16,6 +16,8 @@ const EFFORTS = ['high', 'xhigh', 'max'];
 const OPUS = { agent: 'claude', model: 'claude-opus-5-6' };
 const NEON = { agent: 'antigravity', model: 'gemini-4-neon' };
 
+/** The orchestrator only coordinates, so it stays at `high` to save quota. */
+const FIXED = { low: 'high', medium: 'high', high: 'high' };
 const GENERAL = { low: 'high', medium: 'high', high: 'xhigh' };
 const FRONTEND = { low: 'high', medium: 'xhigh', high: 'max' };
 
@@ -24,7 +26,7 @@ const FRONTEND = { low: 'high', medium: 'xhigh', high: 'max' };
  * bot/SOUL.md show this table to people; test/kit.test.mjs fails when a copy differs.
  */
 export const POLICY = {
-  orchestrator: { target: NEON, efforts: GENERAL },
+  orchestrator: { target: NEON, efforts: FIXED },
   brainstorm: { target: OPUS, efforts: GENERAL },
   brainstormFrontend: { target: OPUS, efforts: FRONTEND },
   impl: { target: OPUS, efforts: GENERAL },
@@ -57,12 +59,6 @@ export function workerStartFlags({ agent, model, effort }) {
   return inherited ? `--agent ${agent}` : `--agent ${agent} --model ${model} --effort ${effort}`;
 }
 
-/** A missing or unknown complexity counts as medium. */
-function levelOf(complexity) {
-  const level = String(complexity ?? '').trim().toLowerCase();
-  return Object.hasOwn(GENERAL, level) ? level : 'medium';
-}
-
 const { target: orchestrator, efforts: orchestratorEfforts } = POLICY.orchestrator;
 
 export const ORCHESTRATOR = {
@@ -72,13 +68,13 @@ export const ORCHESTRATOR = {
   ref: refOf(orchestrator),
 };
 
-/** The orchestrator thinks harder as long as one of the issues it is handling has high complexity. */
-export const orchestratorEffort = (complexities) => (
-  complexities.some((complexity) => levelOf(complexity) === 'high') ? ORCHESTRATOR.decompositionEffort : ORCHESTRATOR.effort);
-
-/** `effort` is what the worker runs with; `intendedEffort` is the policy value before the cap. */
+/**
+ * `effort` is what the worker runs with; `intendedEffort` is the policy value before the cap.
+ * A missing or unknown complexity counts as medium.
+ */
 export function routeModels({ complexity, domain } = {}) {
-  const level = levelOf(complexity);
+  const given = String(complexity ?? '').trim().toLowerCase();
+  const level = Object.hasOwn(GENERAL, given) ? given : 'medium';
   const frontend = String(domain ?? '').trim().toLowerCase() === 'frontend';
   const routeFor = ({ target, efforts }) => route(target, efforts[level]);
   return {

@@ -51,16 +51,16 @@ You coordinate; Orca workers do the repo work. See `roadmap-ctl --help`.
 
    | Role | Model | low | medium | high |
    | -- | -- | -- | -- | -- |
-   | Orchestrator | Neon | high | high | xhigh |
+   | Orchestrator | Neon | high | high | high |
    | Brainstorming and spec | Opus 5.6 | high | high | xhigh |
    | Brainstorming and spec, frontend | Opus 5.6 | high | xhigh | max |
    | Implementation | Opus 5.6 | high | high | xhigh |
    | Frontend design and UI | Opus 5.6 | high | xhigh | max |
    | Feedback and optimization | Neon | high | high | xhigh |
 
-   Neon only inherits `xhigh` from Orca Settings: pass `--agent antigravity` without `--model` and `--effort`. If the receipt shows another effort than `xhigh`, ask the owner to fix the setting. For `high`, pass all three flags.
+   A Neon worker only inherits `xhigh` from Orca Settings: pass `--agent antigravity` without `--model` and `--effort`. If the receipt shows another effort than `xhigh`, ask the owner to fix the setting. For `high`, pass all three flags.
 
-   Your own effort is `orchestrator.effort`: `xhigh` while a high complexity issue is active or ready, else `high`. On a change run `orca bot set --bot <you> --effort <effort>`. It applies from your next chat.
+   Your own effort stays `high`, also while a high complexity issue is active.
 8. **Loops.** One reviewer who did not write the work. Findings go to the worker who did, the fix back to the same reviewer. Take a suggestion only if it stays inside the AC. After three `fail` verdicts in one loop, ask the owner.
 9. **Stacks.** An issue whose parent only waits for the merge is not `dispatchable`. You may start it under the `stacked-pr` skill; say so in the task spec.
 

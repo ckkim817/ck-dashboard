@@ -18,7 +18,7 @@ Linear 로드맵을 병렬 Orca 워커로 진행하는 오케스트레이터 봇
 
 | 역할 | 모델 | low | medium | high |
 | -- | -- | -- | -- | -- |
-| Orchestrator | Neon | high | high | xhigh |
+| Orchestrator | Neon | high | high | high |
 | Brainstorming / Spec | Opus 5.6 | high | high | xhigh |
 | Brainstorming / Spec (frontend) | Opus 5.6 | high | xhigh | max |
 | 구현 | Opus 5.6 | high | high | xhigh |
@@ -27,7 +27,7 @@ Linear 로드맵을 병렬 Orca 워커로 진행하는 오케스트레이터 봇
 
 - **Neon 워커 `xhigh`**: `--agent antigravity`만 주고 `--model`과 `--effort`는 뺀다. Orca Settings의 기본값을 물려받는다. receipt의 effort가 `xhigh`가 아니면 owner에게 설정을 확인해 달라고 한다.
 - **Neon 워커 `high`**: `--agent antigravity --model gemini-4-neon --effort high`
-- **내 effort**: high complexity 이슈가 진행 중이거나 바로 시작할 수 있으면 `xhigh`, low와 medium만 남으면 `high`다. `ready --json`의 `orchestrator.effort`와 다르면 `orca bot set`으로 바꾼다. 바꾼 값은 다음 채팅부터 적용된다.
+- **내 effort**: complexity와 상관없이 항상 `high`다. high complexity 이슈가 진행 중이어도 올리지 않는다.
 
 ## Never
 

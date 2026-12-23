@@ -127,14 +127,14 @@ test('ready --json gives the worker-start flags of every open issue', async () =
   assert.ok((await flagsOf(loadDemo()))['DEMO-3'], 'an active issue is not ready, but its later stages need workers');
 });
 
-test('ready --json raises the orchestrator effort while a high-complexity issue is active or ready', async () => {
-  const effortOf = async (demo) => (await runCli(['ready', '--parent', PARENT, '--json'], { orca: createFakeOrca(demo) })).json.result.orchestrator.effort;
+test('ready --json keeps the orchestrator at high while a high-complexity issue is ready or active', async () => {
   const demo = readyDemo();
-  assert.equal(await effortOf(demo), 'xhigh', 'DEMO-6 is ready');
-  setState(demo, 'DEMO-6', 'In Progress');
-  assert.equal(await effortOf(demo), 'xhigh', 'DEMO-6 is active');
-  setState(demo, 'DEMO-6', 'Done');
-  assert.equal(await effortOf(demo), 'high', 'only low and medium are left');
+  for (const state of ['Todo', 'In Progress']) {
+    setState(demo, 'DEMO-6', state);
+    const { json: { result } } = await runCli(['ready', '--parent', PARENT, '--json'], { orca: createFakeOrca(demo) });
+    assert.equal(result.startFlags['DEMO-6'].review, '--agent antigravity', 'DEMO-6 has high complexity');
+    assert.equal(result.orchestrator.effort, 'high', state);
+  }
 });
 
 test('ready routes each issue', async () => {
@@ -346,7 +346,7 @@ test('bot apply refuses unknown bots, unsafe names and unsupported efforts', asy
     const refused = await run(name);
     assert.deepEqual([refused.code, refused.json.error.code], [2, 'invalid_argument'], name);
   }
-  for (const effort of ['medium', 'max']) {
+  for (const effort of ['xhigh', 'medium', 'max']) {
     const refused = await run('DemoBot', '--effort', effort);
     assert.deepEqual([refused.code, refused.json.error.code], [2, 'invalid_argument'], effort);
     assert.match(refused.json.error.message, /gemini-4-neon/);
@@ -386,13 +386,6 @@ test('bot apply matches a bot that only has an id, and creates a missing SOUL', 
   const { json: { result } } = await run('DemoBot');
   assert.deepEqual([result.soulChanged, result.backupPath], [true, null]);
   assert.equal(readFileSync(target, 'utf8'), 'new soul\n');
-});
-
-test('bot apply can start the orchestrator at xhigh', async (t) => {
-  const { run, orca } = botSetup(t);
-  const { code, json: { result } } = await run('DemoBot', '--effort', 'xhigh');
-  assert.deepEqual([code, result.model.effort], [0, 'xhigh']);
-  assert.deepEqual(callsOf(orca, 'setBot'), [['DemoBot', { agent: 'antigravity', model: 'gemini-4-neon', effort: 'xhigh' }]]);
 });
 
 test('bot apply --dry-run only reports', async (t) => {

@@ -106,7 +106,7 @@ for a start page. It reads no relations.
   Pass them on unchanged. Some efforts are refused as a flag and only work when `--model` and `--effort` are left out, so that the
   worker inherits the default from Orca Settings. `INHERITED_EFFORTS` in [`lib/routing.mjs`](lib/routing.mjs) lists them.
 - In `routing`, `effort` is what the worker runs with and `intendedEffort` is the policy value before `EFFORT_CAPS`.
-- `orchestrator.effort` is `xhigh` while an active or ready issue has high complexity, otherwise `high`.
+- `orchestrator.effort` is always `high`, whatever the complexity of the issues.
 
 ## Dashboard server
 

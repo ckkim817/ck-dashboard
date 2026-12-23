@@ -140,8 +140,6 @@ test('the model matrix in the skill and in SOUL.md equals the policy', () => {
 const missingNeonRules = (text) => [
   [/`--agent antigravity`[^\n]*`--model`[^\n]*`--effort`/, 'xhigh is inherited'],
   [/receipt[^\n]*effort[^\n]*`xhigh`/, 'check the receipt'],
-  [/`orchestrator\.effort`/, 'own effort'],
-  [/`orca bot set/, 'switch own effort'],
 ].filter(([pattern]) => !pattern.test(text)).map(([, rule]) => rule);
 
 test('the skill, SOUL.md and SETUP.md describe how Neon gets xhigh', () => {
@@ -154,6 +152,14 @@ test('the skill, SOUL.md and SETUP.md describe how Neon gets xhigh', () => {
   assert.ok(SOUL.includes(`\`${workerStartFlags({ ...neon, effort: 'high' })}\``));
   assert.match(SETUP, /Orca Settings > Agents > Antigravity.*`매우 높음`\(`xhigh`\)/);
   assert.ok(ORCHESTRATOR_SKILL.includes('`startFlags') && SOUL.includes('`startFlags`'));
+});
+
+test('the kit keeps the orchestrator itself at high', () => {
+  const { agent, model, effort } = ORCHESTRATOR;
+  assert.ok(SETUP.includes(`\norca bot set --bot <bot-name> --agent ${agent} --model ${model} --effort ${effort}\n`));
+  assert.match(ORCHESTRATOR_SKILL, /Your own effort stays `high`/);
+  assert.match(SOUL, /\*\*내 effort\*\*: [^\n]*항상 `high`/);
+  for (const text of [ORCHESTRATOR_SKILL, SOUL, SETUP]) assert.doesNotMatch(text, /bot (?:set|apply)[^\n]*xhigh/);
 });
 
 // --- one owner per rule, public repository, size ----------------------------------------------
