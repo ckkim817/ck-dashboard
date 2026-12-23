@@ -98,19 +98,25 @@ function assignPorts(routes) {
 
 /** Gives lines that share a part of a channel different heights within it. */
 function assignTracks(routes) {
-  const tracksOf = new Map();
+  const channels = new Map();
   for (const route of routes) {
     const channel = route.passage?.channel;
     if (!channel) continue;
-    if (!tracksOf.has(channel)) tracksOf.set(channel, []);
-    const tracks = tracksOf.get(channel); // the column where the last line of each track ends
     const [left, right] = [route.from.col, route.to.col].sort((a, b) => a - b);
-    const free = tracks.findIndex((end) => end <= left);
-    const track = free === -1 ? tracks.length : free;
-    tracks[track] = right;
-    // 0, then alternating below and above the middle of the channel
-    const offset = Math.ceil(track / 2) * TRACK_STEP * (track % 2 ? 1 : -1);
-    route.via = channel.y + clamp(offset, channel.half);
+    groupInto(channels, channel, { route, left, right });
+  }
+  for (const [channel, lines] of channels) {
+    // From left to right, a new track opens only where all others are taken.
+    lines.sort((a, b) => a.left - b.left || (a.route.id < b.route.id ? -1 : 1));
+    const tracks = []; // the column where the last line of each track ends
+    for (const { route, left, right } of lines) {
+      const free = tracks.findIndex((end) => end <= left);
+      const track = free === -1 ? tracks.length : free;
+      tracks[track] = right;
+      // 0, then alternating below and above the middle of the channel
+      const offset = Math.ceil(track / 2) * TRACK_STEP * (track % 2 ? 1 : -1);
+      route.via = channel.y + clamp(offset, channel.half);
+    }
   }
 }
 

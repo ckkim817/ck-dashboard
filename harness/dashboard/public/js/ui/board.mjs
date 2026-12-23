@@ -3,7 +3,9 @@
 
 import { routeEdges } from '../core/edges.mjs';
 import { METRICS, layoutBoard } from '../core/layout.mjs';
-import { FILTERS, cardLabel, columnName, cycleEdgeIds, edgeClasses, reach, signalOf, variantOf } from '../core/model.mjs';
+import {
+  FILTERS, cardLabel, columnName, cycleEdgeIds, edgeClasses, parentRoadmaps, reach, signalOf, variantOf,
+} from '../core/model.mjs';
 import { describeError, formatDateTime, formatTime } from '../core/text.mjs';
 import { button, h, on, place, s } from './dom.mjs';
 
@@ -98,6 +100,7 @@ export function createBoard(root, { onSelect, setTimer, clearTimer, performance 
   }
 
   function mark() {
+    if (snapshot === null) return; // the focused card still reports its blur while the board is removed
     const { selected, filter, unsaved } = marks;
     const matches = FILTERS.get(filter);
     // Pointing at a card is the most recent wish, then the filter, then the open card.
@@ -140,8 +143,9 @@ export function createBoard(root, { onSelect, setTimer, clearTimer, performance 
       root.hidden = state.snapshot === null;
       marks = state;
       if (state.snapshot === null) {
-        if (snapshot) root.replaceChildren();
-        [snapshot, cards, lines] = [null, new Map(), new Map()];
+        clearTimer(hoverTimer);
+        [snapshot, cards, lines, pointed, focused] = [null, new Map(), new Map(), null, null];
+        root.replaceChildren();
         return;
       }
       if (state.snapshot !== snapshot) draw(state.snapshot);
@@ -199,7 +203,11 @@ export function createMessage(root, actions) {
         ? { title: error.title, hint: `${formatTime(retryAt)} 뒤에 다시 읽습니다.`, detail: error.detail }
         : { title: error.title, hint: error.hint, detail: error.detail, offers: ways.length ? ways : ['retry'] };
     }
-    return snapshot ? { title: '아직 이슈가 없습니다', offers: ['issue'] } : { title: '아직 로드맵이 없습니다', offers: ['roadmap', 'demo'] };
+    if (snapshot === null) return { title: '아직 로드맵이 없습니다', offers: ['roadmap', 'demo'] };
+    const title = '아직 이슈가 없습니다';
+    return parentRoadmaps(snapshot).length
+      ? { title, offers: ['issue'] }
+      : { title, hint: '이 범위에는 이슈를 넣을 로드맵이 없습니다.', offers: ['roadmap'] };
   }
 
   let shown = [];
@@ -209,7 +217,7 @@ export function createMessage(root, actions) {
       const retryAt = mode === 'error' ? status?.retryAt : null;
       const inputs = [
         mode, failure && `${failure.code} ${failure.message}`, mode === 'picker' ? overview : null,
-        mode === 'empty' && snapshot !== null, retryAt,
+        mode === 'empty' && snapshot && parentRoadmaps(snapshot).length > 0, retryAt,
       ];
       if (inputs.every((input, index) => input === shown[index])) return;
       shown = inputs;

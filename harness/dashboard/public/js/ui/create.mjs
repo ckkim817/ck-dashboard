@@ -3,6 +3,7 @@
 // page has looked whether it worked.
 
 import { fieldErrors, issueRequest, roadmapRequest } from '../core/forms.mjs';
+import { parentRoadmaps } from '../core/model.mjs';
 import { COMPLEXITIES, PHASES, describeError } from '../core/text.mjs';
 import { button, field, fillSelect, h, on, setContent } from './dom.mjs';
 import { domainOptions, issueOptions, laneOptions } from './inspector.mjs';
@@ -226,8 +227,7 @@ function createIssueDialog(root, actions) {
       dialog.update(state);
       if (state.snapshot === null || state.snapshot === snapshot) return;
       snapshot = state.snapshot;
-      const parents = snapshot.roadmap ? [snapshot.roadmap] : snapshot.roadmaps;
-      const options = parents.map(({ identifier, title }) => [identifier, `${identifier} / ${title}`]);
+      const options = parentRoadmaps(snapshot).map(({ identifier, title }) => [identifier, `${identifier} / ${title}`]);
       const { value } = control.parent;
       fillSelect(control.parent, options, options.some(([key]) => key === value) ? value : options[0]?.[0] ?? '');
       control.parent.disabled = options.length < 2;

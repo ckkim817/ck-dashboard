@@ -526,6 +526,25 @@ test('a roadmap without issues shows its lanes and offers a new issue', async ()
   assert.equal(page.element('create-issue').open, true);
 });
 
+test('an empty team or project without a roadmap offers a new roadmap, because an issue needs one', async () => {
+  const project = { id: 'project-1', name: '검색 개편' };
+  for (const address of ['/?team=DEMO', '/?project=project-1']) {
+    const demo = { ...emptyDemo(), projects: [project], issues: [] };
+    const page = await openPage({ demo, address });
+    const message = page.element('message');
+    assert.equal(page.mode, 'empty');
+    assert.equal(message.textContent, '아직 이슈가 없습니다이 범위에는 이슈를 넣을 로드맵이 없습니다.새 로드맵');
+    assert.equal(page.action('new-issue').disabled, true);
+    withClass(message, 'button')[0].click();
+    assert.deepEqual([page.element('create-issue').open, page.element('create-roadmap').open], [false, true]);
+
+    demo.issues.push({ ...emptyDemo().issues[0], project });
+    await page.clock.advance(60_000);
+    assert.equal(message.textContent, '아직 이슈가 없습니다새 이슈');
+    assert.equal(page.action('new-issue').disabled, false);
+  }
+});
+
 test('a workspace without roadmaps offers a new one and the sample', async () => {
   const overview = { generatedAt: '2026-01-20T08:00:00.000Z', roadmaps: [], teams: [], projects: [] };
   const page = await openPage({ address: '/', routes: { 'GET /api/overview': () => answerDocument(overview) } });

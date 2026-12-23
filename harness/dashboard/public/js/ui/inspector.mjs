@@ -3,7 +3,7 @@
 // replaced input loses what is being typed.
 
 import { META_FIELDS, fieldErrors, metaPatch, otherMeta } from '../core/forms.mjs';
-import { closePath, dependencyGroups, wouldCycle } from '../core/model.mjs';
+import { closePath, dependencyGroups, originOf, wouldCycle } from '../core/model.mjs';
 import {
   COMPLEXITIES, ISSUE_KEY_RE, PHASES, UNASSIGNED_LANE, WARNINGS, defaultBadge, describeError, formatDateTime, formatTime, initials,
 } from '../core/text.mjs';
@@ -381,7 +381,7 @@ function createDrawer(key, typed, actions) {
 }
 
 export function createInspector(root, actions) {
-  const unfinished = new Map(); // the dependency that somebody began to enter, by workspace and issue
+  const unfinished = new Map(); // the dependency that somebody began to enter, by origin and issue
   let drawer = null;
   return {
     update(state) {
@@ -393,7 +393,7 @@ export function createInspector(root, actions) {
         return;
       }
       if (drawer?.key !== issue.identifier) {
-        const id = `${state.snapshot.scope.workspace?.id} ${issue.identifier}`;
+        const id = `${originOf(state.snapshot)} ${issue.identifier}`;
         if (!unfinished.has(id)) unfinished.set(id, { kind: 'blocked-by', other: '' });
         drawer = createDrawer(issue.identifier, unfinished.get(id), actions);
         root.replaceChildren(...drawer.elements);

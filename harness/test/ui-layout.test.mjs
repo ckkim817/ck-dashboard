@@ -198,6 +198,25 @@ test('lines at one side of a card are 16 px apart, or closer when there are many
   assert.ok(crowded > 20, 'the random graphs need crowded sides');
 });
 
+test('lines share a height in a free band only when they pass different columns', async () => {
+  // Seven issues in one row and three lines that skip a card. The one on the right comes first in the snapshot.
+  const row = ['DEMO-8', 'DEMO-7', 'DEMO-6', 'DEMO-5', 'DEMO-4', 'DEMO-3', 'DEMO-2'];
+  const steps = row.slice(1).map((key, index) => [row[index], key]);
+  const skips = [['DEMO-8', 'DEMO-6'], ['DEMO-7', 'DEMO-5'], ['DEMO-4', 'DEMO-2']];
+  const snapshot = await snapshotOf(buildDemo({
+    lanes: ['A'],
+    issues: row.map((key) => ({ key, title: key, lane: 'A' })),
+    links: [...steps, ...skips].map(([from, to]) => [from, 'blocks', to]),
+  }));
+  const routes = routeEdges(layoutBoard(snapshot), snapshot.edges);
+  const [left, middle, right] = skips.map(([from, to]) => {
+    const { d } = routes.find(({ id }) => id === `${from}->${to}:hard`);
+    return / ([\d.]+)H/.exec(d)[1]; // the height of the straight part
+  });
+  assert.equal(left, right);
+  assert.notEqual(middle, left);
+});
+
 test('five kinds of lines look different, and only hard prerequisites outside the view are drawn', async () => {
   const rich = await snapshotOf(richDemo());
   const layout = layoutBoard(rich, { viewportWidth: 1440 });

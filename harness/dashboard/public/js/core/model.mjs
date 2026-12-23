@@ -78,6 +78,16 @@ export function kpisOf(snapshot) {
 }
 
 // ---------------------------------------------------------------------------------------------
+// Where issues come from and go to
+// ---------------------------------------------------------------------------------------------
+
+/** The roadmaps that a new issue can belong to: the one on screen, or all of the team or project. */
+export const parentRoadmaps = ({ roadmap, roadmaps }) => (roadmap ? [roadmap] : roadmaps);
+
+/** What unsaved input belongs to, next to the issue key. The sample can have the keys of a real workspace. */
+export const originOf = ({ source, scope }) => (source === 'sample' ? source : scope.workspace?.id ?? '');
+
+// ---------------------------------------------------------------------------------------------
 // Edges
 // ---------------------------------------------------------------------------------------------
 

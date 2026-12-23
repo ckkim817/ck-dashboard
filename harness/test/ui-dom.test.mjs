@@ -304,6 +304,20 @@ test('a filter wins over the open card, and pointing wins over the filter', asyn
   assert.deepEqual(looks(), [false, true]);
 });
 
+test('pointing at a card does nothing once its board is gone', async () => {
+  const neverForTeams = (call, read) => (call.path.includes('team=') ? new Promise(() => {}) : read(call));
+  const page = await openPage({ routes: { 'GET /api/snapshot': neverForTeams } });
+  const card = page.card('DEMO-7');
+  card.focus(); // and it reports the blur while it is removed
+  card.dispatch('mouseleave');
+  await page.clock.advance(40);
+  page.element('scope-select').enter(`?team=DEMO&workspace=${WORKSPACE_ID}`);
+  await page.clock.advance(1000);
+  card.dispatch('mouseleave'); // too late, but harmless
+  await page.clock.advance(1000);
+  assert.deepEqual([page.mode, page.cards()], ['loading', []]);
+});
+
 test('a new width moves the cards and keeps them', async () => {
   const page = await openPage({ width: 1600 });
   const { cards, places } = boardOf(page);
@@ -356,17 +370,45 @@ test('the back button opens the scope before', async () => {
   assert.equal(page.element('drawer-title').textContent, '연체료 계산과 정산 배치');
 });
 
-test('the back button follows the open card too, when the scope is the same', async () => {
-  const page = await openPage({ address: '/?parent=DEMO-1&issue=DEMO-7' });
-  page.window.history.pushState(null, '', '/?parent=DEMO-1&issue=DEMO-5');
-  page.back();
-  await flush();
-  assert.deepEqual(page.paths().filter((path) => path.includes('snapshot')).length, 1); // it is open already
-  page.window.history.pushState(null, '', '/?parent=DEMO-1&issue=DEMO-7');
+/** The page with one more history entry for each of `issues`: the same roadmap with that card open, or with none for null. */
+async function openHistory(issues) {
+  const page = await openPage();
+  for (const issue of issues) page.window.history.pushState(null, '', `/?parent=DEMO-1${issue ? `&issue=${issue}` : ''}`);
+  page.window.history.pushState(null, '', '/?parent=DEMO-1');
+  return page;
+}
+const readsOf = (page) => page.paths().filter((path) => path.startsWith('GET /api/snapshot')).length;
+const openCardOf = (page) => page.element('drawer-title')?.textContent ?? null;
+
+test('the back button follows the open card too, without another read when the board has it', async () => {
+  const page = await openHistory([null, 'DEMO-7', 'DEMO-7']);
+  const before = page.cards();
   page.card('DEMO-5').click();
+  page.action('new-issue').click();
+  const seen = [];
+  for (let step = 0; step < 3; step += 1) {
+    page.back();
+    await flush();
+    seen.push([page.entries.at(-1).search, openCardOf(page)]);
+  }
+  const card = ['?parent=DEMO-1&issue=DEMO-7', '연체료 계산과 정산 배치'];
+  assert.deepEqual(seen, [card, card, ['?parent=DEMO-1', null]]);
+  assert.deepEqual([page.element('create-issue').open, readsOf(page)], [false, 1]);
+  assert.ok(page.cards().every((node, index) => node === before[index]));
+});
+
+test('the back button reads again for an issue that may be newer than the board', async () => {
+  const page = await openHistory([null, 'DEMO-77']);
   page.back();
+  assert.equal(page.mode, 'loading');
+  page.back(); // before the answer: now nobody asks for that issue any more
   await flush();
-  assert.equal(page.element('drawer-title').textContent, '연체료 계산과 정산 배치');
+  assert.deepEqual([page.mode, openCardOf(page), noticeOf(page)], ['board', null, '']);
+
+  const other = await openHistory(['DEMO-77']);
+  other.back();
+  await flush();
+  assert.deepEqual([readsOf(other), noticeOf(other)], [2, '주소에 있는 DEMO-77 이슈가 이 범위에 없습니다.']);
 });
 
 test('warnings unfold with an explanation, the message of the engine and a way to the issue', async () => {
@@ -1201,12 +1243,13 @@ const addRoadmap = (demo) => {
   addIssue(demo, 'DEMO-91', { parent: null, title: '회원 서비스', description: buildRoadmapBody({ lanes: ['가', '나'], meta: {} }) });
   demo.children['DEMO-91'] = [];
 };
+const createdRoadmap = (call, demo) => {
+  addRoadmap(demo);
+  return answer(201, { ok: true, result: { identifier: 'DEMO-91', url: URL_OF_NEW } });
+};
 
 test('a new roadmap is sent once and opened', async () => {
-  const { page, dialog, submit } = await openRoadmapDialog((call, demo) => {
-    addRoadmap(demo);
-    return answer(201, { ok: true, result: { identifier: 'DEMO-91', url: URL_OF_NEW } });
-  });
+  const { page, dialog, submit } = await openRoadmapDialog(createdRoadmap);
   assert.equal(control(dialog, '팀').selectedOption.textContent, 'DEMO / Demo Team');
   control(dialog, 'lane (한 줄에 하나)').enter('가\n\n 나 \n가');
   control(dialog, 'repo').enter('demo-library');
@@ -1218,6 +1261,15 @@ test('a new roadmap is sent once and opened', async () => {
   assert.deepEqual([page.mode, page.document.title, dialog.open], ['empty', '회원 서비스 / 로드맵', false]);
   assert.equal(page.entries.at(-1).search, `?parent=DEMO-91&workspace=${WORKSPACE_ID}`);
   assert.equal(noticeOf(page), 'DEMO-91 로드맵을 만들었습니다.Linear에서 열기');
+});
+
+test('a roadmap that is created from the list of roadmaps opens too', async () => {
+  const { page, dialog, submit } = await openRoadmapDialog(createdRoadmap, { address: '/' });
+  assert.equal(page.mode, 'picker');
+  submit().click();
+  await flush();
+  assert.deepEqual([page.mode, page.document.title, dialog.open], ['empty', '회원 서비스 / 로드맵', false]);
+  assert.equal(page.paths().at(-1), 'GET /api/overview'); // the list is out of date now
 });
 
 test('without the list of teams the server chooses one', async () => {
@@ -1302,6 +1354,24 @@ test('the sample cannot be changed', async () => {
   await flush();
   assert.equal(page.document.title, '도서관 대출 시스템 v2 / 로드맵');
   assert.equal(page.action('new-issue').disabled, false);
+});
+
+test('unsaved input stays with the real issue when the sample has one with the same key', async () => {
+  const page = await openPage(); // its workspace has the ID of the sample too, as in the preview
+  const open = () => {
+    page.card('DEMO-4').click();
+    return [control(partOf(page, 'meta'), 'code'), control(partOf(page, 'dependencies'), '이슈 키')];
+  };
+  const [code, other] = open();
+  code.enter('F55');
+  other.enter('DEMO-9');
+  page.action('toggle-demo').click();
+  await flush();
+  assert.equal(page.element('creation-hint').textContent, '샘플은 편집할 수 없습니다');
+  assert.deepEqual([open().map(({ value }) => value), keysWith(page, 'is-unsaved')], [['H3', ''], []]);
+  page.action('toggle-demo').click();
+  await flush();
+  assert.deepEqual([open().map(({ value }) => value), keysWith(page, 'is-unsaved')], [['F55', 'DEMO-9'], ['DEMO-4']]);
 });
 
 // ---------------------------------------------------------------------------------------------

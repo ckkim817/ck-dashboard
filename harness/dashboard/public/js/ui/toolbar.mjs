@@ -1,7 +1,7 @@
 // Everything around the board: the scope, how fresh the data is, the numbers and filters, the list of
 // warnings, the legend, and the line at the bottom that reports results.
 
-import { FILTERS, kpisOf } from '../core/model.mjs';
+import { FILTERS, kpisOf, parentRoadmaps } from '../core/model.mjs';
 import { WARNINGS, describeError, formatMinutes, formatTime } from '../core/text.mjs';
 import { formatView, parseView } from '../core/url.mjs';
 import { button, h, on, s, safeLink, setContent } from './dom.mjs';
@@ -99,7 +99,7 @@ function statusTexts({ snapshot, status, view }) {
 /** Why no issue can be created here, or null. */
 function creationProblem({ view, snapshot }) {
   if (view.demo) return '샘플은 편집할 수 없습니다';
-  if (snapshot && !snapshot.roadmap && snapshot.roadmaps.length === 0) return '이 범위에는 이슈를 넣을 로드맵이 없습니다';
+  if (snapshot && parentRoadmaps(snapshot).length === 0) return '이 범위에는 이슈를 넣을 로드맵이 없습니다';
   return null;
 }
 

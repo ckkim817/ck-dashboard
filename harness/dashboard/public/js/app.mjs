@@ -3,6 +3,7 @@
 
 import { createApi } from './core/api.mjs';
 import { createdSince, isStored, mergeDraft, metaPatch } from './core/forms.mjs';
+import { originOf } from './core/model.mjs';
 import { createSync } from './core/sync.mjs';
 import { describeError } from './core/text.mjs';
 import { formatView, hasScope, isSameScope, parseView } from './core/url.mjs';
@@ -25,7 +26,7 @@ export function createApp({ window, fetch, clock, setTimer, clearTimer }) {
   const { document, history, location } = window;
   const element = (id) => document.getElementById(id);
   const api = createApi({ fetch });
-  const draftsByWorkspace = new Map(); // unsaved input survives a change of the scope
+  const draftsByOrigin = new Map(); // unsaved input survives a change of the scope
 
   const state = {
     mode: 'loading', // loading, picker, board, empty or error
@@ -68,10 +69,12 @@ export function createApp({ window, fetch, clock, setTimer, clearTimer }) {
     for (const part of parts) part.update(state);
   }
 
+  /** The open card or, as long as there is no snapshot, the one that will open. */
+  const openKey = () => (state.snapshot ? state.selected : state.view.issue);
+
   /** The address names the scope and the open card. Only a new scope gets its own history entry. */
   function writeAddress(method) {
-    const issue = state.snapshot ? state.selected : state.view.issue; // without a snapshot, the card that will open
-    history[method](null, '', formatView({ ...state.view, issue }) || location.pathname);
+    history[method](null, '', formatView({ ...state.view, issue: openKey() }) || location.pathname);
   }
 
   // -------------------------------------------------------------------------------------------
@@ -138,9 +141,9 @@ export function createApp({ window, fetch, clock, setTimer, clearTimer }) {
 
   function showSnapshot(snapshot) {
     const isFirst = state.snapshot === null;
-    const workspace = snapshot.scope.workspace?.id ?? '';
-    if (!draftsByWorkspace.has(workspace)) draftsByWorkspace.set(workspace, new Map());
-    const drafts = draftsByWorkspace.get(workspace);
+    const origin = originOf(snapshot);
+    if (!draftsByOrigin.has(origin)) draftsByOrigin.set(origin, new Map());
+    const drafts = draftsByOrigin.get(origin);
     for (const issue of snapshot.issues) {
       if (drafts.has(issue.identifier)) drafts.set(issue.identifier, mergeDraft(drafts.get(issue.identifier), issue));
     }
@@ -328,8 +331,9 @@ export function createApp({ window, fetch, clock, setTimer, clearTimer }) {
       };
     }
     notice.show(`${result.identifier} 로드맵을 만들었습니다.`, { link: { address: result.url, text: 'Linear에서 열기' } });
-    change({ overview: null });
+    // The overview lacks the new roadmap. It goes last, because the list of roadmaps shows it until then.
     openScope({ parent: result.identifier, workspace: body.workspace });
+    change({ overview: null });
     return { error };
   }
 
@@ -392,7 +396,14 @@ export function createApp({ window, fetch, clock, setTimer, clearTimer }) {
   for (const type of ACTIVITY) window.addEventListener(type, sync.noteActivity, { passive: true });
   window.addEventListener('popstate', () => {
     const view = parseView(location.search);
-    if (!isSameScope(view, state.view) || view.issue !== state.selected) open(view);
+    const isOpen = isSameScope(view, state.view);
+    if (isOpen && view.issue === openKey()) return;
+    // Another card of the same board needs no new read, unless the board does not have it.
+    if (isOpen && state.snapshot && (view.issue === null || issueOf(view.issue))) {
+      dialogs.close();
+      if (view.issue) select(view.issue);
+      else closeDrawer();
+    } else open(view);
   });
   new window.ResizeObserver(() => board.resize()).observe(element('board'));
 
