@@ -10,7 +10,9 @@ lib/routing.mjs        complexity and domain -> agent, model, effort            
 lib/orca.mjs           the only module that starts the Orca CLI
 lib/sync.mjs           fetch and assemble Snapshot v1 and the workspace overview
 lib/mutations.mjs      create roadmaps and issues, edit metadata and dependencies
+lib/skills.mjs         check the agent skills and install them for every agent
 bin/roadmap-ctl.mjs    the command line interface
+bin/skills-ctl.mjs     the command line interface for the agent skills
 dashboard/server.mjs   the local HTTP server: process, request checks, routes
 dashboard/http.mjs     request parsing, error mapping, responses, static files
 dashboard/cache.mjs    time to live and single-flight cache
@@ -21,7 +23,7 @@ dashboard/public/      the web page, served as it is
 ## Use
 
 ```sh
-node harness/bin/roadmap-ctl.mjs install        # links ~/.local/bin/roadmap-ctl to this checkout
+node harness/bin/roadmap-ctl.mjs install        # links roadmap-ctl and skills-ctl in ~/.local/bin to this checkout
 roadmap-ctl status --parent DEMO-1              # lanes, progress, ready issues, waves
 roadmap-ctl ready --parent DEMO-1 --json        # what to dispatch, with model routing
 roadmap-ctl issue create --parent DEMO-1 --title "Add login" --lane API --complexity medium --blocked-by DEMO-2

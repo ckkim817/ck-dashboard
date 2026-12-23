@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
 import {
-  chmodSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, statSync, symlinkSync, writeFileSync,
+  chmodSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, readlinkSync, realpathSync, rmSync, statSync,
+  symlinkSync, writeFileSync,
 } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -16,6 +17,7 @@ import {
 
 const ROOT = path.join(import.meta.dirname, '..');
 const CLI = path.join(ROOT, 'bin', 'roadmap-ctl.mjs');
+const SKILLS_CLI = path.join(ROOT, 'bin', 'skills-ctl.mjs');
 
 function temporaryDirectory(t) {
   const directory = realpathSync(mkdtempSync(path.join(os.tmpdir(), 'cli-test-')));
@@ -246,6 +248,7 @@ test('help and version', async () => {
   for (const command of ['status', 'ready', 'roadmap create', 'issue create', 'meta set', 'dep add', 'dashboard', 'bot apply', 'install']) {
     assert.ok(help.stdout.includes(command), command);
   }
+  assert.match(help.stdout, /^ {2}install .*skills-ctl/m);
   assert.equal((await runCli(['meta', 'set', '--help'])).code, 0);
   const { version } = JSON.parse(readFileSync(path.join(ROOT, 'package.json'), 'utf8'));
   assert.equal((await runCli(['--version'])).stdout, `${version}\n`);
@@ -398,50 +401,104 @@ test('bot apply --dry-run only reports', async (t) => {
 
 // --- install ----------------------------------------------------------------------------------
 
-test('install creates a working symlink and is repeatable', async (t) => {
+test('install creates two working symlinks and is repeatable', async (t) => {
   const directory = path.join(temporaryDirectory(t), 'new', 'bin');
   const run = () => runCli(['install', '--bin-dir', directory, '--json'], { env: { PATH: directory } });
   const link = path.join(directory, 'roadmap-ctl');
+  const skillsLink = path.join(directory, 'skills-ctl');
+  const expected = (changed, skillsChanged) => ({
+    path: link, target: realpathSync(CLI), changed,
+    skillsCtl: { path: skillsLink, target: realpathSync(SKILLS_CLI), changed: skillsChanged },
+  });
   const first = await run();
-  assert.deepEqual([first.code, first.json.result], [0, { path: link, target: realpathSync(CLI), changed: true }]);
-  assert.equal(first.stderr, '');
-  assert.equal(realpathSync(link), realpathSync(CLI));
-  assert.equal((await run()).json.result.changed, false);
+  assert.deepEqual([first.code, first.json.result, first.stderr], [0, expected(true, true), '']);
+  assert.deepEqual(readdirSync(directory).sort(), ['roadmap-ctl', 'skills-ctl']);
+  for (const [file, target] of [[link, CLI], [skillsLink, SKILLS_CLI]]) {
+    assert.ok(lstatSync(file).isSymbolicLink());
+    assert.equal(realpathSync(file), realpathSync(target));
+  }
+  assert.deepEqual((await run()).json.result, expected(false, false));
+  rmSync(skillsLink);
+  assert.deepEqual((await run()).json.result, expected(false, true), 'a computer that has only roadmap-ctl');
 
   const { version } = JSON.parse(readFileSync(path.join(ROOT, 'package.json'), 'utf8'));
   assert.equal((await promisify(execFile)(link, ['--version'])).stdout, `${version}\n`);
 });
 
-test('install replaces other symlinks but never a real file', async (t) => {
+test('the installed skills-ctl uses the skills of its own checkout from any folder', async (t) => {
   const directory = temporaryDirectory(t);
-  const link = path.join(directory, 'roadmap-ctl');
-  const run = () => runCli(['install', '--bin-dir', directory, '--json']);
-  symlinkSync('/nonexistent/old-cli', link);
-  const replaced = await run();
-  assert.equal(replaced.json.result.changed, true);
-  assert.match(replaced.stderr, /not on PATH/);
-  assert.equal(realpathSync(link), realpathSync(CLI));
-  assert.deepEqual(readdirSync(directory), ['roadmap-ctl']);
-
-  rmSync(link);
-  writeFileSync(link, 'mine');
-  const refused = await run();
-  assert.deepEqual([refused.code, refused.json.error.code], [3, 'install_conflict']);
-  assert.equal(readFileSync(link, 'utf8'), 'mine');
-  assert.equal(lstatSync(link).isFile(), true);
+  const elsewhere = temporaryDirectory(t);
+  const home = temporaryDirectory(t);
+  assert.equal((await runCli(['install', '--bin-dir', directory, '--json'])).code, 0);
+  const env = { PATH: [directory, process.env.PATH].join(path.delimiter), HOME: home };
+  for (const args of [['check', '--json'], ['sync', '--home', home, '--dry-run', '--json']]) {
+    // execFile rejects unless the exit code is 0.
+    const { stdout } = await promisify(execFile)('skills-ctl', args, { cwd: elsewhere, env });
+    assert.equal(JSON.parse(stdout).result.dir, realpathSync(path.join(ROOT, 'skills')), args[0]);
+  }
+  assert.deepEqual([readdirSync(home), readdirSync(elsewhere)], [[], []]);
 });
 
-test('a failed install leaves no temporary link behind', async (t) => {
+test('install replaces other symlinks but never a real file', async (t) => {
+  for (const [name, other] of [['roadmap-ctl', 'skills-ctl'], ['skills-ctl', 'roadmap-ctl']]) {
+    await t.test(name, async (t2) => {
+      const directory = temporaryDirectory(t2);
+      const link = path.join(directory, name);
+      const run = () => runCli(['install', '--bin-dir', directory, '--json']);
+      symlinkSync('/nonexistent/old-cli', link);
+      const replaced = await run();
+      assert.equal(replaced.code, 0);
+      assert.equal(replaced.stderr.match(/not on PATH/g).length, 1);
+      assert.equal(realpathSync(link), realpathSync(path.join(ROOT, 'bin', `${name}.mjs`)));
+      assert.deepEqual(readdirSync(directory).sort(), ['roadmap-ctl', 'skills-ctl']);
+
+      rmSync(link);
+      writeFileSync(link, 'mine');
+      for (const prepare of [
+        () => rmSync(path.join(directory, other)),
+        () => symlinkSync('/nonexistent/old-cli', path.join(directory, other)),
+      ]) {
+        prepare();
+        const before = readdirSync(directory).sort();
+        const refused = await run();
+        assert.deepEqual([refused.code, refused.json.error.code, refused.json.error.data], [3, 'install_conflict', { path: link }]);
+        assert.ok(refused.json.error.message.includes(link));
+        assert.deepEqual(readdirSync(directory).sort(), before);
+        assert.ok(lstatSync(link).isFile());
+        assert.equal(readFileSync(link, 'utf8'), 'mine');
+      }
+      assert.equal(readlinkSync(path.join(directory, other)), '/nonexistent/old-cli');
+    });
+  }
+});
+
+test('install names roadmap-ctl first when both places are taken', async (t) => {
   const directory = temporaryDirectory(t);
-  // The temporary name is taken, so creating the link fails.
-  symlinkSync('/nonexistent', path.join(directory, `roadmap-ctl.${process.pid}.tmp`));
+  for (const name of ['roadmap-ctl', 'skills-ctl']) mkdirSync(path.join(directory, name));
   const { code, json } = await runCli(['install', '--bin-dir', directory, '--json']);
-  assert.deepEqual([code, json.error.code], [1, 'internal']);
-  assert.deepEqual(readdirSync(directory), []);
+  assert.deepEqual([code, json.error.data], [3, { path: path.join(directory, 'roadmap-ctl') }]);
+});
+
+test('a failed install leaves no temporary link behind and can be repeated', async (t) => {
+  for (const [name, left] of [['roadmap-ctl', []], ['skills-ctl', ['roadmap-ctl']]]) {
+    await t.test(name, async (t2) => {
+      const directory = temporaryDirectory(t2);
+      const run = () => runCli(['install', '--bin-dir', directory, '--json']);
+      // The temporary name is taken, so creating the link fails.
+      symlinkSync('/nonexistent', path.join(directory, `${name}.${process.pid}.tmp`));
+      const { code, json } = await run();
+      assert.deepEqual([code, json.error.code], [1, 'internal']);
+      assert.deepEqual(readdirSync(directory), left);
+      assert.equal((await run()).code, 0);
+      assert.deepEqual(readdirSync(directory).sort(), ['roadmap-ctl', 'skills-ctl']);
+    });
+  }
 });
 
 test('install defaults to ~/.local/bin of the current user', async (t) => {
   const home = temporaryDirectory(t);
-  const { json } = await runCli(['install', '--json'], { homedir: () => home });
-  assert.equal(json.result.path, path.join(home, '.local', 'bin', 'roadmap-ctl'));
+  const { json: { result } } = await runCli(['install', '--json'], { homedir: () => home });
+  const directory = path.join(home, '.local', 'bin');
+  assert.deepEqual([result.path, result.skillsCtl.path], [path.join(directory, 'roadmap-ctl'), path.join(directory, 'skills-ctl')]);
+  assert.deepEqual(readdirSync(directory).sort(), ['roadmap-ctl', 'skills-ctl']);
 });

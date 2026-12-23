@@ -21,12 +21,15 @@ Load the worker-rules skill before anything else. If it is not listed, read ~/.a
 
 ## 검사와 설치
 
+먼저 `roadmap-ctl install`로 `skills-ctl`을 PATH에 연결한다. 처음 설치하는 순서는 [`bot/SETUP.md`](../bot/SETUP.md)에 있다.
+
 ```sh
-node harness/bin/skills-ctl.mjs check            # 형식, 길이, 링크, 공개하면 안 되는 내용 검사
-node harness/bin/skills-ctl.mjs sync --dry-run   # 바뀔 내용만 보기
-node harness/bin/skills-ctl.mjs sync             # 설치 또는 갱신
+node harness/bin/skills-ctl.mjs check   # 형식, 길이, 링크, 공개하면 안 되는 내용 검사
+skills-ctl sync --dry-run               # 바뀔 내용만 보기
+skills-ctl sync                         # 설치 또는 갱신
 ```
 
+- PATH의 `skills-ctl`은 링크된 체크아웃의 스킬을 읽는다. 다른 worktree에서 고친 스킬은 그 worktree에서 위의 `check` 명령으로 검사한다.
 - `sync`는 `~/.agents/skills/`에 복사하고 각 에이전트의 `skills` 폴더에 symlink를 건다. 여러 번 실행해도 결과는 같다.
 - 복사본이므로 브랜치를 바꿔도 설치된 스킬은 그대로다. `main`에 머지된 뒤에 설치한다.
 - 설치된 스킬을 직접 고쳤거나 같은 이름의 다른 파일이 있으면 아무것도 바꾸지 않고 멈춘다(exit code 3). `--force`는 기존 내용을 `~/.agents/.skills-ctl-backups/`로 옮기고 바꾼다.

@@ -33,7 +33,7 @@ const USAGE = `Usage: roadmap-ctl <command> [options]
   dep rm  <KEY> (--blocked-by | --blocks | --related | --soft) <KEY2>
   dashboard start|stop|status|open [--port <n>]
   bot apply <bot-name> [--soul-path <path>] [--effort high] [--dry-run]
-  install [--bin-dir <dir>]
+  install [--bin-dir <dir>]                 Links roadmap-ctl and skills-ctl, by default into ~/.local/bin
   --help | --version
 
   scope: [--team <KEY>] [--parent <KEY>] [--project <name|id>]
@@ -518,10 +518,10 @@ async function applyBot({ values, positionals }, ctx) {
   return { bot: name, soulPath, soulChanged, backupPath, model: { agent, model, effort }, dryRun };
 }
 
-async function install({ values }, ctx) {
-  const directory = path.resolve(values['bin-dir'] ?? path.join(ctx.homedir(), '.local', 'bin'));
-  const link = path.join(directory, 'roadmap-ctl');
-  const target = await realpath(path.join(ctx.harnessRoot, 'bin', 'roadmap-ctl.mjs'));
+/** Where the link for one command goes and whether it has to change. Throws when something else is in its place. */
+async function inspectLink(name, directory, ctx) {
+  const link = path.join(directory, name);
+  const target = await realpath(path.join(ctx.harnessRoot, 'bin', `${name}.mjs`));
   const existing = await lstat(link).catch((error) => {
     if (error.code === 'ENOENT') return null;
     throw error;
@@ -530,19 +530,28 @@ async function install({ values }, ctx) {
     throw new RoadmapError('install_conflict', `${link} exists and is not a symlink; it was left alone`, { path: link });
   }
   const current = existing ? await realpath(link).catch(() => null) : null;
-  const changed = current !== target;
-  if (changed) {
-    await mkdir(directory, { recursive: true });
-    const temporary = `${link}.${process.pid}.tmp`;
-    try {
-      await symlink(target, temporary);
-      await rename(temporary, link);
-    } finally {
-      await rm(temporary, { force: true });
-    }
+  return { path: link, target, changed: current !== target };
+}
+
+async function writeLink({ path: link, target }) {
+  await mkdir(path.dirname(link), { recursive: true });
+  const temporary = `${link}.${process.pid}.tmp`;
+  try {
+    await symlink(target, temporary);
+    await rename(temporary, link);
+  } finally {
+    await rm(temporary, { force: true });
   }
+}
+
+async function install({ values }, ctx) {
+  const directory = path.resolve(values['bin-dir'] ?? path.join(ctx.homedir(), '.local', 'bin'));
+  // Both places are checked before the first write, so a conflict never leaves only one command installed.
+  const roadmapCtl = await inspectLink('roadmap-ctl', directory, ctx);
+  const skillsCtl = await inspectLink('skills-ctl', directory, ctx);
+  for (const link of [roadmapCtl, skillsCtl]) if (link.changed) await writeLink(link);
   if (!(ctx.env.PATH ?? '').split(path.delimiter).includes(directory)) ctx.warn(`${directory} is not on PATH`);
-  return { path: link, target, changed };
+  return { ...roadmapCtl, skillsCtl };
 }
 
 // ---------------------------------------------------------------------------------------------

@@ -1,9 +1,10 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import {
+import fs, {
   chmodSync, cpSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, readlinkSync, realpathSync,
   rmSync, statSync, symlinkSync, writeFileSync,
 } from 'node:fs';
+import { syncBuiltinESMExports } from 'node:module';
 import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
@@ -178,6 +179,23 @@ test('every kind of problem is reported with its file and line', async (t) => {
   });
 });
 
+test('the review template names a skill that the check follows', (t) => {
+  const root = tempDir(t);
+  const dir = path.join(root, 'harness', 'skills');
+  cpSync(HARNESS, path.join(root, 'harness'), { recursive: true });
+  cpSync(path.join(REPO, 'THIRD_PARTY_NOTICES.md'), path.join(root, 'THIRD_PARTY_NOTICES.md'));
+  assert.equal(run(['check', '--dir', dir]).code, 0);
+  const file = path.join(dir, 'evidence-review', 'SKILL.md');
+  const lines = readFileSync(file, 'utf8').split('\n');
+  assert.match(lines[44], /^Patch key: .*`stacked-pr`/);
+  lines[44] = lines[44].replace('stacked-pr', 'no-such-skill');
+  writeFileSync(file, lines.join('\n'));
+  const { code, error } = run(['check', '--dir', dir]);
+  assert.equal(code, 1);
+  assert.deepEqual(error.data.problems.map((problem) => [problem.code, problem.file, problem.line]),
+    [['unknown_skill', 'evidence-review/SKILL.md', 45]]);
+});
+
 test('valid content is not reported', (t) => {
   const dir = skillsRoot(t, {
     a: [
@@ -345,6 +363,11 @@ test('table 2: the installed copy of a skill', async (t) => {
     rmSync(path.join(store, 'a'), { recursive: true });
     make(path.join(store, 'a'));
   };
+  const markerFolder = (fill) => (at) => {
+    rmSync(marker(at));
+    mkdirSync(marker(at));
+    fill(marker(at));
+  };
   // [installed body, change to the home, action, action with --force]
   const cases = {
     'same content': ['new\n', () => {}, 'unchanged', 'unchanged'],
@@ -359,6 +382,13 @@ test('table 2: the installed copy of a skill', async (t) => {
     'executable bit changed': ['old\n', ({ store }) => chmodSync(path.join(store, 'a', 'SKILL.md'), 0o755), 'conflict', 'replace'],
     'other content without marker': ['old\n', (at) => rmSync(marker(at)), 'conflict', 'replace'],
     'broken symlink inside': ['new\n', ({ store }) => symlinkSync('nowhere', path.join(store, 'a', 'link')), 'conflict', 'replace'],
+    'same content, marker is an empty folder': ['new\n', markerFolder(() => {}), 'conflict', 'replace'],
+    'same content, marker is a folder of empty folders': [
+      'new\n', markerFolder((file) => mkdirSync(path.join(file, 'x', 'y'), { recursive: true })), 'conflict', 'replace',
+    ],
+    'same content, marker is a folder with .DS_Store': [
+      'new\n', markerFolder((file) => writeFileSync(path.join(file, '.DS_Store'), 'x')), 'conflict', 'replace',
+    ],
     'a file': ['old\n', swap((file) => writeFileSync(file, 'mine')), 'conflict', 'replace'],
     'a symlink': ['old\n', swap((file) => symlinkSync('../elsewhere', file)), 'conflict', 'replace'],
   };
@@ -371,6 +401,8 @@ test('table 2: the installed copy of a skill', async (t) => {
       const old = lstatSync(target).isDirectory() ? snapshot(target) : null;
       const before = snapshot(home, { times: true });
       assert.equal(actionsOf(sync(dir, home, '--force', '--dry-run').report).a, forced);
+      const dry = sync(dir, home, '--dry-run');
+      assert.deepEqual([dry.code, actionsOf(dry.report).a], [plain === 'conflict' ? 3 : 0, plain]);
 
       const first = sync(dir, home);
       assert.equal(actionsOf(first.report).a, plain);
@@ -651,30 +683,255 @@ test('a sync that is killed at any point can be finished by running it again', (
   }
 });
 
+/** Runs `action` while some functions of `node:fs` are replaced, also for modules that import them by name. */
+function withFs(replacements, action) {
+  const originals = Object.fromEntries(Object.keys(replacements).map((name) => [name, fs[name]]));
+  const use = (functions) => {
+    Object.assign(fs, functions);
+    syncBuiltinESMExports();
+  };
+  use(replacements);
+  try {
+    return action();
+  } finally {
+    use(originals);
+  }
+}
+
+const failure = (code) => Object.assign(new Error(`${code}: made up by a test`), { code });
+
+/** Fails to create the new link at `link`, but lets the old one be put back. */
+const noNewLink = (link) => {
+  const { symlinkSync: original } = fs;
+  return { symlinkSync: (target, file) => {
+    if (file === link && target.includes('.agents')) throw failure('EPERM');
+    original(target, file);
+  } };
+};
+
+/** One entry with everything below it, for comparing before and after. */
+function entryState(file) {
+  const stat = lstatSync(file);
+  if (stat.isSymbolicLink()) return readlinkSync(file);
+  return [stat.mode, stat.isDirectory() ? snapshot(file) : readFileSync(file, 'utf8')];
+}
+
+function richFolder(folder) {
+  writeTree(folder, { 'SKILL.md': 'mine', 'notes.txt': 'notes', 'run.sh': '#!/bin/sh\n', 'sub/deep.txt': 'deep' });
+  mkdirSync(path.join(folder, 'empty'));
+  chmodSync(path.join(folder, 'run.sh'), 0o755);
+  chmodSync(path.join(folder, 'notes.txt'), 0o600);
+  chmodSync(path.join(folder, 'sub'), 0o750);
+  symlinkSync('notes.txt', path.join(folder, 'a-link'));
+  symlinkSync('nowhere', path.join(folder, 'broken'));
+  symlinkSync('sub', path.join(folder, 'folder-link'));
+  symlinkSync('../notes.txt', path.join(folder, 'sub', 'link'));
+}
+
+const OLD_ENTRIES = {
+  'a link to another folder': (link, other) => symlinkSync(other, link),
+  'a broken link': (link) => symlinkSync('../nowhere', link),
+  'a file': (link) => writeFileSync(link, 'mine', { mode: 0o600 }),
+  'a folder': richFolder,
+};
+
 test('a failed write puts the old entry back and is reported', async (t) => {
-  for (const [name, tamper, target] of [
-    ['folder', () => {}, '.agents/skills/a'],
-    ['link', ({ claude }) => { rmSync(path.join(claude, 'a')); symlinkSync('../elsewhere', path.join(claude, 'a')); }, '.claude/skills/a'],
-  ]) {
+  await t.test('installed skill', (t2) => {
+    const home = installed(t2, { a: 'old\n' });
+    const before = snapshot(home);
+    let calls = 0;
+    const onStep = () => {
+      calls += 1;
+      if (calls !== 3) return;
+      // The old entry is away now. Losing the new one makes the second rename fail.
+      const scratch = readdirSync(path.join(home, '.agents')).find((entry) => entry.startsWith('.skills-ctl-tmp-'));
+      rmSync(path.join(home, '.agents', scratch, 'new-0'), { recursive: true });
+    };
+    const plan = planSync({ dir: skillsRoot(t2, { a: 'new\n' }), home, force: true });
+    assert.throws(() => applySync(plan, { onStep }), { code: 'sync_failed' });
+    assert.deepEqual(snapshot(home), before);
+  });
+  for (const [name, make] of Object.entries(OLD_ENTRIES)) {
     await t.test(name, (t2) => {
-      const home = installed(t2, { a: 'old\n' }, tamper);
+      const dir = skillsRoot(t2, { a: 'x\n' });
+      const home = installed(t2, { a: 'x\n' }, ({ claude }) => {
+        rmSync(path.join(claude, 'a'));
+        make(path.join(claude, 'a'), tempDir(t2));
+      });
       const before = snapshot(home);
-      const dir = skillsRoot(t2, { a: name === 'folder' ? 'new\n' : 'old\n' });
-      const plan = planSync({ dir, home, force: true });
-      let calls = 0;
-      const onStep = () => {
-        calls += 1;
-        if (calls !== 3) return;
-        // The old entry is away now. Losing the new one makes the second rename fail.
-        const scratch = readdirSync(path.join(home, '.agents')).find((entry) => entry.startsWith('.skills-ctl-tmp-'));
-        rmSync(path.join(home, '.agents', scratch, 'new-0'), { recursive: true });
-      };
-      assert.throws(() => applySync(plan, { onStep }), { code: 'sync_failed' });
-      assert.ok(lstatSync(path.join(home, target)));
-      assert.deepEqual(snapshot(home), before);
+      const { code, error } = withFs(noNewLink(path.join(home, '.claude', 'skills', 'a')), () => sync(dir, home, '--force'));
+      assert.deepEqual([code, error.code], [1, 'sync_failed']);
+      const { '.agents/.skills-ctl-backups': backups, ...after } = snapshot(home);
+      assert.deepEqual(after, before);
     });
   }
   assert.throws(() => applySync({ conflict: true }), { code: 'sync_conflict' });
+});
+
+// --- an agent folder on another file system ---------------------------------------------------
+
+/** A rename that fails between `folder` and everything outside it. Must not use anything else of this file. */
+function renameAcross(folder, rename) {
+  const inside = (file) => file.startsWith(`${folder}/`);
+  return (from, to) => {
+    if (inside(from) !== inside(to)) throw Object.assign(new Error(`EXDEV: ${from} -> ${to}`), { code: 'EXDEV' });
+    rename(from, to);
+  };
+}
+
+/** Skill `a` is installed, and `make` has put something else in the place of its link, on "another file system". */
+function onOtherVolume(t, make) {
+  const dir = skillsRoot(t, { a: 'x\n' });
+  const home = homeDir(t, []);
+  const config = path.join(tempDir(t), 'config');
+  const other = writeTree(tempDir(t), { 'SKILL.md': 'elsewhere' });
+  const link = path.join(config, 'skills', 'a');
+  mkdirSync(config);
+  const env = { PATH: process.env.PATH, CLAUDE_CONFIG_DIR: config };
+  const plain = () => run(['sync', '--dir', dir, '--force'], { env, homedir: () => home });
+  assert.equal(plain().code, 0);
+  rmSync(link);
+  make(link, other);
+  return {
+    dir, home, config, other, link,
+    backup: path.join(home, '.agents', '.skills-ctl-backups', 'claude-a-1'),
+    force: (replacements = {}) => withFs({ renameSync: renameAcross(config, fs.renameSync), ...replacements }, plain),
+    scratch: () => readdirSync(path.join(home, '.agents')).filter((name) => name.startsWith('.skills-ctl-tmp-')),
+  };
+}
+
+test('EXDEV: every kind of old entry is replaced by a link', async (t) => {
+  for (const [name, make] of Object.entries(OLD_ENTRIES)) {
+    await t.test(name, (t2) => {
+      const { home, other, link, backup, force, scratch } = onOtherVolume(t2, make);
+      const old = entryState(link);
+      const { code, result } = force();
+      assert.equal(code, 0);
+      assert.equal(realpathSync(link), path.join(home, '.agents', 'skills', 'a'));
+      const [entry] = result.links;
+      assert.equal(entry.action, 'replace');
+      if (typeof old === 'string') {
+        assert.deepEqual([entry.previousTarget, entry.backup, existsSync(backup)], [old, undefined, false]);
+      } else {
+        assert.deepEqual([entry.previousTarget, entry.backup], [undefined, backup]);
+        assert.deepEqual(entryState(backup), old);
+      }
+      assert.deepEqual(readdirSync(other), ['SKILL.md']);
+      assert.equal(readFileSync(path.join(other, 'SKILL.md'), 'utf8'), 'elsewhere');
+      assert.deepEqual(scratch(), []);
+      assert.deepEqual(new Set(Object.values(actionsOf(force().result))), new Set(['unchanged']));
+    });
+  }
+});
+
+test('EXDEV: a step that fails leaves the old entry as it was', async (t) => {
+  const failing = {
+    copy: () => ({ cpSync: (from, to) => {
+      writeTree(to, { 'half.txt': 'half' });
+      throw failure('ENOSPC');
+    } }),
+    'removal, nothing is gone': (link) => {
+      const { rmSync: original } = fs;
+      return { rmSync: (file, options) => {
+        if (file === link) throw failure('EACCES');
+        original(file, options);
+      } };
+    },
+    'removal, some files are gone': (link) => {
+      const { rmSync: original } = fs;
+      return { rmSync: (file, options) => {
+        if (file !== link) return original(file, options);
+        for (const gone of ['notes.txt', 'run.sh', 'sub/deep.txt', 'empty']) original(path.join(link, gone), { recursive: true });
+        for (const left of ['a-link', 'broken', 'folder-link', 'sub/link']) assert.ok(lstatSync(path.join(link, left)).isSymbolicLink());
+        throw failure('EACCES');
+      } };
+    },
+    'new link': noNewLink,
+  };
+  for (const [step, replacements] of Object.entries(failing)) {
+    for (const [name, make] of Object.entries(OLD_ENTRIES)) {
+      // A link is never copied and goes with one unlink.
+      if (step !== 'new link' && !['a file', 'a folder'].includes(name)) continue;
+      if (step === 'removal, some files are gone' && name !== 'a folder') continue;
+      await t.test(`${step}: ${name}`, (t2) => {
+        const { config, link, backup, force, scratch } = onOtherVolume(t2, make);
+        const before = snapshot(config);
+        const old = entryState(link);
+        const { code, error } = force(replacements(link));
+        assert.deepEqual([code, error.code], [1, 'sync_failed']);
+        assert.deepEqual(entryState(link), old);
+        assert.deepEqual(snapshot(config), before);
+        assert.deepEqual(scratch(), []);
+        if (step === 'copy') assert.equal(existsSync(backup), false);
+        else if (typeof old !== 'string') assert.deepEqual(entryState(backup), old);
+        assert.equal(force().code, 0, 'the next run finishes');
+      });
+    }
+  }
+});
+
+test('EXDEV: a read-only folder comes back and does not block later runs', { skip: process.getuid?.() === 0 }, async (t) => {
+  for (const locked of ['.', 'sub']) {
+    await t.test(locked, (t2) => {
+      const { config, home, link, backup, force, scratch } = onOtherVolume(t2, richFolder);
+      chmodSync(path.join(link, locked), 0o555);
+      const before = snapshot(config);
+      try {
+        const { code, error } = force();
+        assert.deepEqual([code, error.code], [1, 'sync_failed']);
+        assert.deepEqual(snapshot(config), before);
+        assert.deepEqual(scratch(), []);
+      } finally {
+        for (const entry of [link, backup].filter((file) => existsSync(file))) chmodSync(path.join(entry, locked), 0o755);
+      }
+      // A run that died while it copied such a folder.
+      const abandoned = path.join(home, '.agents', '.skills-ctl-tmp-junk');
+      writeTree(abandoned, { 'old-0/SKILL.md': 'mine' });
+      chmodSync(path.join(abandoned, 'old-0'), 0o555);
+      assert.equal(force().code, 0);
+      assert.deepEqual(scratch(), []);
+    });
+  }
+});
+
+test('EXDEV: a sync that is killed at any point can be finished by running it again', (t) => {
+  const prepare = () => {
+    const place = onOtherVolume(t, richFolder);
+    const options = { dir: place.dir, home: place.home, claudeConfigDir: place.config, force: true };
+    const apply = (onStep) => withFs({ renameSync: renameAcross(place.config, fs.renameSync) },
+      () => applySync(planSync(options), { onStep }));
+    const state = () => [
+      snapshot(place.home, { skip: (file) => file.includes('.skills-ctl-backups') }), Object.keys(snapshot(place.config)),
+    ];
+    return { ...place, options, apply, state };
+  };
+  const reference = prepare();
+  const old = entryState(reference.link);
+  let total = 0;
+  reference.apply(() => { total += 1; });
+  const expected = reference.state();
+  assert.ok(total >= 7, `only ${total} points`);
+
+  const script = `
+    import fs from 'node:fs';
+    import { syncBuiltinESMExports } from 'node:module';
+    const { options, stopAt } = JSON.parse(process.argv[1]);
+    fs.renameSync = (${renameAcross})(options.claudeConfigDir, fs.renameSync);
+    syncBuiltinESMExports();
+    const { planSync, applySync } = await import(${JSON.stringify(path.join(HARNESS, 'lib', 'skills.mjs'))});
+    let step = 0;
+    applySync(planSync(options), { onStep: () => { step += 1; if (step === stopAt) process.kill(process.pid, 'SIGKILL'); } });`;
+  for (let stopAt = 1; stopAt <= total; stopAt += 1) {
+    const place = prepare();
+    const child = spawnSync(process.execPath, ['--input-type=module', '-e', script, JSON.stringify({ options: place.options, stopAt })]);
+    assert.equal(child.signal, 'SIGKILL', `step ${stopAt}: ${child.stderr}`);
+    assert.equal(place.scratch().length, 1);
+    place.apply();
+    assert.deepEqual(place.state(), expected, `step ${stopAt}`);
+    assert.equal(realpathSync(place.link), path.join(place.home, '.agents', 'skills', 'a'));
+    assert.deepEqual(place.scratch(), []);
+    assert.deepEqual(entryState(place.backup), old, `step ${stopAt}`);
+  }
 });
 
 test('scratch folders of a running process are left alone', (t) => {

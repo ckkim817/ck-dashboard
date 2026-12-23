@@ -8,7 +8,8 @@
     "node": ">=26"
   },
   "bin": {
-    "roadmap-ctl": "bin/roadmap-ctl.mjs"
+    "roadmap-ctl": "bin/roadmap-ctl.mjs",
+    "skills-ctl": "bin/skills-ctl.mjs"
   },
   "scripts": {
     "test": "node --test"

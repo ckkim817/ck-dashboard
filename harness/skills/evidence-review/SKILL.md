@@ -42,7 +42,7 @@ Verdict: pass | fail
 Mode: change | spec
 Head: <full SHA>                      (change)
 Base: <full SHA>                      (change)
-Patch key: <key>                      (change, from patch-key.mjs in the stacked-pr skill)
+Patch key: <key>                      (change, from patch-key.mjs in the `stacked-pr` skill)
 Reviewed: <updatedAt of the issue>    (spec)
 
 AC table: AC, result, command         (change)
