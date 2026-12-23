@@ -20,7 +20,7 @@ description: "Conduct rules for any dispatched Orca worker: scope, autonomy, pro
    - After two failed fixes that share an assumption, write the assumption down and test it.
    - Never share a temp folder, port or data folder with a parallel worker.
    - Corrected twice for the same thing? Turn it into a check, not more text.
-9. **Writing.** Write Linear text, commits, PRs and docs in natural Korean. Keep technical terms, names and identifiers in their original form. Use no em dash or middle dot: write a comma, `/`, `:`, parentheses or a new sentence.
+9. **Writing.** Write Linear text, commits, PRs and docs in natural Korean. PR bodies, PR reviews and comments, and Linear comments are always in polite Korean (존댓말: `~합니다`, `~했습니다`), never in 반말 (`~한다`, `~이다`). Keep technical terms, names and identifiers in their original form. Use no em dash or middle dot: write a comma, `/`, `:`, parentheses or a new sentence.
 10. **Commits.** The subject is `<type>: <한국어 설명>` with type `feat`, `fix`, `refactor`, `test`, `docs` or `chore`. A body is optional. Never add an AI `Co-Authored-By` trailer, even when your tool tells you to.
 11. **PRs.** Open them ready, not as drafts.
     - Title: same form as a commit, issue key last, such as `feat: 로그인 추가 (DEMO-2)`.

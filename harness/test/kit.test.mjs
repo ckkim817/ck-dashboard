@@ -18,6 +18,7 @@ const read = (file) => readFileSync(path.join(HARNESS, file), 'utf8');
 
 const ORCHESTRATOR_SKILL = read('skills/linear-roadmap-harness/SKILL.md');
 const WORKER_SKILL = read('skills/issue-worker-protocol/SKILL.md');
+const WORKER_RULES = read('skills/worker-rules/SKILL.md');
 const SOUL = read('bot/SOUL.md');
 const SETUP = read('bot/SETUP.md');
 const AGENTS = read('../AGENTS.md');
@@ -161,7 +162,7 @@ test('the kit keeps the orchestrator itself at high', () => {
 
 // --- one owner per rule, public repository, size ----------------------------------------------
 
-const OWNED_BY_WORKER_RULES = [/co-authored-by/i, /conventional commits/i, /middle dot/i];
+const OWNED_BY_WORKER_RULES = [/co-authored-by/i, /conventional commits/i, /middle dot/i, /존댓말|polite korean/i];
 const OWNED_BY_GLOBAL_SKILLS = [...OWNED_BY_WORKER_RULES, /spec-review/i, /squash/i, /needs[ -]you/i,
   /\b(?:opus|sonnet|haiku|neon|claude|gemini|gpt)\b/i];
 const matching = (text, patterns) => patterns.filter((pattern) => pattern.test(text)).map(String);
@@ -170,9 +171,25 @@ test('rules with an owner elsewhere are not repeated', () => {
   assert.deepEqual(matching(ORCHESTRATOR_SKILL, OWNED_BY_WORKER_RULES), []);
   assert.deepEqual(matching(WORKER_SKILL, OWNED_BY_WORKER_RULES), []);
   assert.deepEqual(matching(AGENTS, OWNED_BY_GLOBAL_SKILLS), []);
-  for (const copied of ['Conventional Commits', 'Squash merge', 'Needs you', 'Opus 5.6', 'spec-review', 'middle dot', 'Co-Authored-By']) {
+  for (const copied of ['Conventional Commits', 'Squash merge', 'Needs you', 'Opus 5.6', 'spec-review', 'middle dot', 'Co-Authored-By',
+    '존댓말']) {
     assert.equal(matching(`${AGENTS}\n- ${copied}\n`, OWNED_BY_GLOBAL_SKILLS).length, 1, copied);
   }
+});
+
+/** What the one line about polite Korean leaves out: a kind of text it must cover, or an ending it must show. */
+function politeGaps(text, kinds) {
+  const line = text.split('\n').find((candidate) => candidate.includes('존댓말')) ?? '';
+  return [...kinds, '`~합니다`', '`~했습니다`'].filter((needed) => !line.includes(needed));
+}
+
+test('worker-rules and SOUL.md ask for polite Korean in the same places', () => {
+  const rules = ['PR bodies', 'PR reviews and comments', 'Linear comments'];
+  const soul = ['PR 본문', 'PR 리뷰/코멘트', 'Linear 코멘트'];
+  assert.deepEqual(politeGaps(WORKER_RULES, rules), []);
+  assert.deepEqual(politeGaps(SOUL, soul), []);
+  assert.deepEqual(politeGaps(broken(WORKER_RULES, 'and Linear comments are', 'are'), rules), ['Linear comments']);
+  assert.deepEqual(politeGaps(broken(SOUL, 'PR 본문, ', ''), soul), ['PR 본문']);
 });
 
 const publicProblems = (text) => matching(text, [...Object.values(GUARDS), BANNED_PUNCT]);
