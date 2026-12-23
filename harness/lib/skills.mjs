@@ -4,7 +4,7 @@
 
 import { createHash } from 'node:crypto';
 import {
-  chmodSync, copyFileSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, readlinkSync,
+  chmodSync, copyFileSync, cpSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, readlinkSync,
   renameSync, rmSync, statSync, symlinkSync, unlinkSync, writeFileSync,
 } from 'node:fs';
 import path from 'node:path';
@@ -374,8 +374,10 @@ export function planSync({ dir, home, claudeConfigDir, agents, force = false, pr
     const stat = lstatOrNull(target);
     const installed = stat?.isDirectory() ? digestFolder(target) : null;
     const marker = stat?.isDirectory() ? readMarker(target) : null;
+    // A folder in the place of the marker is not part of the digest, and no marker can be written over it.
+    const markerBlocked = stat?.isDirectory() && lstatOrNull(path.join(target, MARKER))?.isDirectory();
     if (!stat) entry.action = 'create';
-    else if (installed !== null && installed === digest) entry.action = marker === digest ? 'unchanged' : 'adopt';
+    else if (installed !== null && installed === digest && !markerBlocked) entry.action = marker === digest ? 'unchanged' : 'adopt';
     else if (installed !== null && installed === marker) entry.action = 'update';
     else if (force) Object.assign(entry, { action: 'replace' }, displace(target, stat, name));
     if (!['unchanged', 'conflict'].includes(entry.action)) steps.store.push({ ...entry, source });
@@ -482,13 +484,28 @@ function isRunning(pid) {
   }
 }
 
-/** Scratch folders of runs that died. They only hold copies of source files, never anything a user wrote. */
+/** Deletes a scratch folder. It can hold a copy of a read-only folder, whose entries could not be deleted as it is. */
+function removeScratch(directory) {
+  const unlock = (folder) => {
+    chmodSync(folder, 0o700);
+    for (const entry of readdirSync(folder, { withFileTypes: true })) {
+      if (entry.isDirectory()) unlock(path.join(folder, entry.name));
+    }
+  };
+  if (lstatOrNull(directory)?.isDirectory()) unlock(directory);
+  rmSync(directory, { recursive: true, force: true });
+}
+
+/**
+ * Scratch folders of runs that died. They hold copies of source files, and at most a copy of a user's entry whose
+ * original is still in its place.
+ */
 function removeAbandonedScratch(root) {
   if (!lstatOrNull(root)) return;
   for (const name of readdirSync(root).filter((entry) => entry.startsWith(SCRATCH))) {
     const pid = Number.parseInt(name.slice(SCRATCH.length), 10);
     // This run has no scratch folder yet, so its own pid can only come from an older process.
-    if (!(pid > 0) || pid === process.pid || !isRunning(pid)) rmSync(path.join(root, name), { recursive: true, force: true });
+    if (!(pid > 0) || pid === process.pid || !isRunning(pid)) removeScratch(path.join(root, name));
   }
 }
 
@@ -504,8 +521,20 @@ function copySkill(source, target, name, digest) {
 }
 
 /**
- * Carries out a plan without conflicts. Every visible change is one rename or unlink, so a run that dies at any point
- * can simply be repeated. `onStep` is called around each of them and exists for tests.
+ * Copies a user's entry as it is, and fills the gaps when part of it is still there. `force: false` cannot do that:
+ * it stops at the first symlink that is left.
+ */
+const COPY_MISSING = {
+  recursive: true,
+  verbatimSymlinks: true,
+  preserveTimestamps: true,
+  filter: (_, target) => lstatOrNull(target)?.isDirectory() ?? true,
+};
+
+/**
+ * Carries out a plan without conflicts. Every visible change is one rename, unlink or new symlink, or the removal of
+ * an entry that is already backed up, so a run that dies at any point can simply be repeated. `onStep` is called
+ * around each of them and exists for tests.
  */
 export function applySync(plan, { onStep = () => {} } = {}) {
   if (plan.conflict) throw new SkillsError('sync_conflict', 'a plan with conflicts cannot be applied');
@@ -517,18 +546,40 @@ export function applySync(plan, { onStep = () => {} } = {}) {
     action();
     onStep();
   };
-  /** Puts `staged` where `step.path` is. The old entry goes to its backup or `spare`, and comes back if that fails. */
-  const swapIn = (staged, step, spare) => {
-    const isLink = lstatOrNull(step.path)?.isSymbolicLink();
-    const target = isLink ? readlinkSync(step.path) : null;
+  /** Clears `step.path` and returns how to undo that. The old entry goes to its backup or `spare`; a symlink is only noted. */
+  const clear = (step, spare) => {
+    if (lstatOrNull(step.path)?.isSymbolicLink()) {
+      const target = readlinkSync(step.path);
+      change(() => unlinkSync(step.path));
+      return () => symlinkSync(target, step.path);
+    }
     const away = step.backup ?? spare;
     if (step.backup) mkdirSync(path.dirname(step.backup), { recursive: true });
-    change(() => (isLink ? unlinkSync(step.path) : renameSync(step.path, away)));
     try {
-      change(() => renameSync(staged, step.path));
+      change(() => renameSync(step.path, away));
+      return () => renameSync(away, step.path);
     } catch (error) {
-      if (isLink) symlinkSync(target, step.path);
-      else renameSync(away, step.path);
+      if (!step.agent || error.code !== 'EXDEV') throw error;
+    }
+    // The agent's folder is on another file system. The copy gets its final name only once it is complete.
+    cpSync(step.path, spare, COPY_MISSING);
+    change(() => renameSync(spare, away));
+    const restore = () => cpSync(away, step.path, COPY_MISSING);
+    try {
+      change(() => rmSync(step.path, { recursive: true }));
+    } catch (error) {
+      restore();
+      throw error;
+    }
+    return restore;
+  };
+  /** Runs `put` in the place of the old entry, which comes back if that fails. */
+  const replace = (step, spare, put) => {
+    const restore = clear(step, spare);
+    try {
+      change(put);
+    } catch (error) {
+      restore();
       throw error;
     }
   };
@@ -553,25 +604,23 @@ export function applySync(plan, { onStep = () => {} } = {}) {
         change(() => renameSync(staged, path.join(step.path, MARKER)));
         return;
       }
+      let put;
       if (step.agent) {
         mkdirSync(step.folder, { recursive: true });
         const content = path.relative(locate(step.folder), step.target);
-        if (step.action === 'create') {
-          change(() => symlinkSync(content, step.path));
-          return;
-        }
-        symlinkSync(content, staged);
+        put = () => symlinkSync(content, step.path);
       } else {
         mkdirSync(plan.store, { recursive: true });
         mkdirSync(staged);
         copySkill(step.source, staged, step.name, step.digest);
+        put = () => renameSync(staged, step.path);
       }
-      if (step.action === 'create') change(() => renameSync(staged, step.path));
-      else swapIn(staged, step, spare);
+      if (step.action === 'create') change(put);
+      else replace(step, spare, put);
     });
   } catch (error) {
     throw new SkillsError('sync_failed', `The sync stopped: ${error.message}. Run it again to finish`, { path: error.path ?? null });
   } finally {
-    if (scratch) rmSync(scratch, { recursive: true, force: true });
+    if (scratch) removeScratch(scratch);
   }
 }
