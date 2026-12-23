@@ -15,7 +15,8 @@ test('the package has no dependencies and no node_modules', () => {
   assert.equal(manifest.type, 'module');
   assert.equal(manifest.engines.node, '>=26');
   assert.equal(manifest.scripts.test, 'node --test');
-  assert.equal(manifest.bin['roadmap-ctl'], 'bin/roadmap-ctl.mjs');
+  assert.deepEqual(manifest.bin, { 'roadmap-ctl': 'bin/roadmap-ctl.mjs', 'skills-ctl': 'bin/skills-ctl.mjs' });
+  for (const file of Object.values(manifest.bin)) assert.notEqual(statSync(path.join(ROOT, file)).mode & 0o111, 0, file);
   assert.equal(existsSync(path.join(ROOT, 'node_modules')), false);
 });
 

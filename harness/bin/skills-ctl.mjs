@@ -21,7 +21,8 @@ const USAGE = `Usage:
 check reports every problem in the skills. sync checks first, then copies the skills to
 <home>/.agents/skills and links them into the skills folder of each agent.
 
-  --dir      folder with one folder per skill. Default: harness/skills of this repository
+  --dir      folder with one folder per skill. Default: harness/skills of the checkout
+             that this command is linked to
   --home     home folder to install into. Default: your home folder
   --agents   default: every agent that has a config folder
   --dry-run  show the plan and change nothing
