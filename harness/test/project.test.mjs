@@ -34,6 +34,21 @@ test('only lib/orca.mjs can start the Orca CLI', () => {
   }
 });
 
+test('the dashboard server reaches Orca only through the libraries and uses no test code', () => {
+  const files = readdirSync(path.join(ROOT, 'dashboard')).filter((name) => name.endsWith('.mjs'));
+  assert.ok(files.includes('server.mjs'));
+  for (const file of files) assert.doesNotMatch(read(`dashboard/${file}`), /child_process|test-support|\.\.\/test\//, file);
+});
+
+test('the README describes every dashboard route', () => {
+  const readme = read('README.md');
+  assert.doesNotMatch(readme, /not part of this package yet/);
+  for (const route of [
+    'GET /api/health', 'GET /api/overview', 'GET /api/snapshot', 'GET /api/demo', 'POST /api/roadmaps', 'POST /api/issues',
+    'PATCH /api/issues/:key/meta', 'POST /api/issues/:key/deps', 'DELETE /api/issues/:key/deps',
+  ]) assert.ok(readme.includes(`\`${route}\``), route);
+});
+
 test('the CLI is executable, has a shebang, and does not run on import', async () => {
   const file = path.join(ROOT, 'bin', 'roadmap-ctl.mjs');
   assert.equal(readFileSync(file, 'utf8').startsWith('#!/usr/bin/env node\n'), true);
