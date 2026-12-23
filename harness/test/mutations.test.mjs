@@ -162,7 +162,10 @@ test('an unconfirmed meta write is settled by reading it back', async () => {
       throw new FakeOrcaError('linear_write_unconfirmed');
     },
   });
-  assert.equal((await setMeta({ orca: unconfirmed(true), id: 'DEMO-3', patch: { domain: 'infra' } })).changed, true);
+  const landed = unconfirmed(true);
+  const result = await setMeta({ orca: landed, id: 'DEMO-3', patch: { domain: 'infra' } });
+  assert.deepEqual([result.changed, result.meta.domain], [true, 'infra']);
+  assert.equal(callsOf(landed, 'getIssue').length, 2, 'one read before the write, one after');
   const error = await rejection(setMeta({ orca: unconfirmed(false), id: 'DEMO-3', patch: { domain: 'infra' } }));
   assert.equal(error.code, 'linear_write_unconfirmed');
 });

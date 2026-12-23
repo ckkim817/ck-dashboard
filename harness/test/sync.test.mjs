@@ -133,7 +133,8 @@ test('lists are never null, except comments and attachments that were not reques
 });
 
 test('relation reads stay within the concurrency limit', async () => {
-  for (const concurrency of [1, 3]) {
+  // A limit below one would never start anything, so it counts as one.
+  for (const [concurrency, expected] of [[1, 1], [3, 3], [0, 1], [-2, 1], [NaN, 1]]) {
     let running = 0;
     let peak = 0;
     await snapshotOf(loadDemo(), { concurrency }, {
@@ -146,7 +147,7 @@ test('relation reads stay within the concurrency limit', async () => {
         return original(id, options);
       },
     });
-    assert.equal(peak, concurrency);
+    assert.equal(peak, expected, String(concurrency));
   }
 });
 
@@ -170,11 +171,34 @@ test('one failed relation read keeps the snapshot but not the readiness', async 
   }
 });
 
-test('truncated relations are reported', async () => {
+test('an issue with truncated relations is reported as such and never ready', async () => {
+  const demo = loadDemo();
+  setState(demo, 'DEMO-3', 'Done');
+  demo.truncatedRelations.push('DEMO-5');
+  const snapshot = await snapshotOf(demo);
+  assert.deepEqual(snapshot.warnings.map(({ code, issues }) => [code, issues]), [['relations_truncated', ['DEMO-5']]]);
+  const issue = issueOf(snapshot, 'DEMO-5');
+  assert.deepEqual([issue.status, issue.unmetHardDeps, issue.depsUnknown, issue.isReady, issue.wave], ['todo', [], true, false, null]);
+  assert.deepEqual(issue.deps.hard, ['DEMO-3'], 'the relations that did arrive are still used');
+  assert.deepEqual(snapshot.dag.ready, ['DEMO-4', 'DEMO-6']);
+  assert.deepEqual(snapshot.dag.unscheduled, [
+    { identifier: 'DEMO-5', reason: 'deps_unknown' }, { identifier: 'DEMO-7', reason: 'upstream_unscheduled' },
+  ]);
+  assertContract(snapshot);
+});
+
+test('unreadable and truncated relations keep separate warnings', async () => {
   const demo = loadDemo();
   demo.truncatedRelations.push('DEMO-5');
-  const { warnings } = await snapshotOf(demo);
-  assert.deepEqual(warnings.map(({ code, issues }) => [code, issues]), [['relations_truncated', ['DEMO-5']]]);
+  const snapshot = await snapshotOf(demo, {}, {
+    getIssue: (id, options, original) => {
+      if (id === 'DEMO-4' && options.relations) throw new FakeOrcaError('linear_network_error');
+      return original(id, options);
+    },
+  });
+  assert.deepEqual(snapshot.warnings.map(({ code, issues }) => [code, issues]),
+    [['relations_truncated', ['DEMO-5']], ['relations_unavailable', ['DEMO-4']]]);
+  assert.deepEqual(snapshot.issues.filter(({ depsUnknown }) => depsUnknown).map(({ identifier }) => identifier), ['DEMO-4', 'DEMO-5']);
 });
 
 test('a failed issue list or parent read is fatal; failed states are not', async () => {
@@ -265,6 +289,8 @@ test('worktrees match by link, branch or name', () => {
   assert.deepEqual(matchedBy({ linkedLinearIssue: 'https://linear.app/demo/issue/DEMO-30/some-title' }), ['DEMO-30:linkedLinearIssue']);
   assert.deepEqual(matchedBy({ linkedLinearIssue: 'https://linear.app/demo/issue/DEMO-30' }), ['DEMO-30:linkedLinearIssue']);
   assert.deepEqual(matchedBy({ linkedLinearIssue: { identifier: 'DEMO-31', title: 'x' } }), ['DEMO-31:linkedLinearIssue']);
+  assert.deepEqual(matchedBy({ linkedLinearIssue: { url: 'https://linear.app/demo/issue/DEMO-30/some-title' } }), ['DEMO-30:linkedLinearIssue']);
+  assert.deepEqual(matchedBy({ linkedLinearIssue: { identifier: 'DEMO-31', url: 'https://linear.app/demo/issue/DEMO-30' } }), ['DEMO-31:linkedLinearIssue']);
   assert.deepEqual(matchedBy({ linkedLinearIssue: { title: 'DEMO-31' } }), []);
   assert.deepEqual(matchedBy({ branch: 'refs/heads/user/demo-3-foo' }), ['DEMO-3:branch']);
   assert.deepEqual(matchedBy({ branch: 'user/xdemo-3' }), []);
@@ -419,6 +445,15 @@ test('more than maxIssues keeps the most recently updated ones', async () => {
   assert.deepEqual(codesOf(cut), ['issues_truncated']);
 });
 
+test('an issue without a usable date counts as the oldest', async () => {
+  for (const updatedAt of [undefined, null, 'not a date']) {
+    const demo = loadDemo();
+    findIssue(demo, 'DEMO-3').updatedAt = updatedAt;
+    const snapshot = await snapshotOf(demo, { maxIssues: 5 });
+    assert.deepEqual(snapshot.issues.map(({ identifier }) => identifier), ['DEMO-4', 'DEMO-5', 'DEMO-6', 'DEMO-7', 'DEMO-8']);
+  }
+});
+
 // --- scopes -----------------------------------------------------------------------------------
 
 function withSecondTeam(demo, workspaceId = 'second-workspace') {
@@ -560,4 +595,8 @@ test('the overview survives missing Orca and project data', async () => {
     assert.equal(overview.roadmaps.length, 1);
   }
   await assert.rejects(fetchWorkspaceOverview({ orca: createFakeOrca(loadDemo(), { listIssues: fail }), now }), { code: 'runtime_unavailable' });
+
+  const manyRuns = { ...loadDemo(), runs: Array.from({ length: 11 }, (_, index) => ({ id: `run_${index}`, legacy: false })) };
+  const partial = await fetchWorkspaceOverview({ orca: createFakeOrca(manyRuns, { listBots: fail }), now });
+  assert.deepEqual(partial.warnings.map(({ code }) => code), ['orca_unavailable', 'runs_truncated'], 'one failure does not hide another note');
 });

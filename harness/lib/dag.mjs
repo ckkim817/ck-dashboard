@@ -376,7 +376,10 @@ function assignLanes(nodes, declared, warnings) {
 
 const isSettled = (status) => status === 'done' || status === 'canceled';
 
-/** Readiness looks at every hard edge, broken ones included: a cycle never becomes ready. */
+/**
+ * Readiness looks at every hard edge, broken ones included. A cycle member is never ready, even when
+ * the members it waits for are done or canceled: contradictory data needs a person first.
+ */
 function assessReadiness(nodes, incoming, statusOf, warnings) {
   for (const [key, node] of nodes) {
     for (const { from, kind, external } of incoming.get(key)) {
@@ -396,7 +399,8 @@ function assessReadiness(nodes, incoming, statusOf, warnings) {
     }
     const open = node.status === 'todo' || node.status === 'active';
     node.isBlocked = open && node.unmetHardDeps.length > 0;
-    node.isReady = node.status === 'todo' && !node.tentative && !node.depsUnknown && node.unmetHardDeps.length === 0;
+    node.isReady = node.status === 'todo' && !node.tentative && !node.depsUnknown && !node.inCycle
+      && node.unmetHardDeps.length === 0;
   }
 }
 

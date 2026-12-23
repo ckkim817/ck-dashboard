@@ -550,7 +550,8 @@ function toProse(line) {
     .replaceAll('`', '')
     .replace(/\\([\\*_{}[\]()#+\-.!~>|])/g, '$1')
     .trim();
-  return /^[((][^()()]*[))]$/.test(prose) ? '' : prose;
+  // A line that is only a parenthesis, ASCII or full-width, is a template placeholder.
+  return /^[(\uff08][^()\uff08\uff09]*[)\uff09]$/.test(prose) ? '' : prose;
 }
 
 /** Card summary: meta.summary, else the first prose line of the Context section, of the body, or the title. */

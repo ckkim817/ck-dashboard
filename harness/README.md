@@ -84,8 +84,9 @@ Reading it:
 
 - Edges point from the prerequisite to the dependent. `hard` edges block; `soft` edges only affect the layout.
 - `dag.cycles[].edges`, `dag.cycles[].broken` and `dag.brokenEdges` hold edge ids, not edge objects.
-- `isReady` needs status `todo`, not tentative, and every hard prerequisite done or canceled. When dependencies could not be read
-  (`depsUnknown`) or form a cycle, the issue is never ready.
+- `isReady` needs status `todo`, not tentative, and every hard prerequisite done or canceled. An issue is never ready while it is
+  part of a dependency cycle, or while its dependencies are not fully known (`depsUnknown`: they could not be read, or Orca cut the
+  list off).
 - `inFlight` is true only while a worker is really running on the issue.
 - `col` and `row` are grid positions within a lane. Tentative issues share the last column, `dag.tentativeCol`.
 - `unscheduled[].reason` is one of `cycle`, `deps_unknown`, `external_dep`, `tentative_dep`, `upstream_unscheduled`.

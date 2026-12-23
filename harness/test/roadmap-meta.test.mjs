@@ -300,6 +300,8 @@ test('summary falls back from meta to Context prose to any prose to the title', 
   assert.equal(summarize(body, {}, { title: 'T' }), 'The bold code and link stay readable');
   assert.equal(summarize('## Context\n\n* (작성 예정)\n\n## Other\n\n*real* prose with snake_case', {}, { title: 'T' }), 'real prose with snake_case');
   assert.equal(summarize(`## Only headings\n\n---\n\n${block('lane: A')}`, {}, { title: 'T' }), 'T');
+  assert.equal(summarize('## Context\n\n* \uff08작성 예정\uff09\n\nreal prose', {}, { title: 'T' }), 'real prose', 'full-width parentheses');
+  assert.equal(summarize('## Context\n\n(one) and (two)', {}, { title: 'T' }), '(one) and (two)');
   assert.equal(summarize(null, null), '');
 });
 

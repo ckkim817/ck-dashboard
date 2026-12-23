@@ -132,6 +132,17 @@ test('ready routes each issue, and never above what Neon accepts', async () => {
   for (const route of neon) assert.equal(route.effort, 'high');
 });
 
+test('ready never offers issues whose dependencies are contradictory or incomplete', async () => {
+  const demo = loadDemo();
+  setState(demo, 'DEMO-3', 'Done');
+  relate(demo, 'DEMO-4', 'blocks', 'DEMO-3');
+  demo.truncatedRelations.push('DEMO-5');
+  const { code, json: { result } } = await runCli(['ready', '--parent', PARENT, '--json'], { orca: createFakeOrca(demo) });
+  assert.equal(code, 0);
+  assert.deepEqual([result.dispatchable, result.ready.map(({ identifier }) => identifier)], [['DEMO-6'], ['DEMO-6']]);
+  assert.deepEqual(result.warnings.map(({ code: warning }) => warning), ['cycle_detected', 'relations_truncated']);
+});
+
 test('ready for people shows routes and blockers', async () => {
   const { stdout } = await runCli(['ready', '--parent', PARENT], { orca: createFakeOrca(readyDemo()) });
   assert.match(stdout, /^Dispatchable: DEMO-4, DEMO-6$/m);
@@ -403,6 +414,15 @@ test('install replaces other symlinks but never a real file', async (t) => {
   assert.deepEqual([refused.code, refused.json.error.code], [3, 'install_conflict']);
   assert.equal(readFileSync(link, 'utf8'), 'mine');
   assert.equal(lstatSync(link).isFile(), true);
+});
+
+test('a failed install leaves no temporary link behind', async (t) => {
+  const directory = temporaryDirectory(t);
+  // The temporary name is taken, so creating the link fails.
+  symlinkSync('/nonexistent', path.join(directory, `roadmap-ctl.${process.pid}.tmp`));
+  const { code, json } = await runCli(['install', '--bin-dir', directory, '--json']);
+  assert.deepEqual([code, json.error.code], [1, 'internal']);
+  assert.deepEqual(readdirSync(directory), []);
 });
 
 test('install defaults to ~/.local/bin of the current user', async (t) => {

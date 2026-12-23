@@ -529,8 +529,12 @@ async function install({ values }, ctx) {
   if (changed) {
     await mkdir(directory, { recursive: true });
     const temporary = `${link}.${process.pid}.tmp`;
-    await symlink(target, temporary);
-    await rename(temporary, link);
+    try {
+      await symlink(target, temporary);
+      await rename(temporary, link);
+    } finally {
+      await rm(temporary, { force: true });
+    }
   }
   if (!(ctx.env.PATH ?? '').split(path.delimiter).includes(directory)) ctx.warn(`${directory} is not on PATH`);
   return { path: link, target, changed };

@@ -177,6 +177,18 @@ test('a three-way cycle with a tail blocks the tail too', () => {
   assert.deepEqual(cols(dag), { 'DEMO-1': 0, 'DEMO-2': 1, 'DEMO-3': 2, 'DEMO-4': 3, 'DEMO-5': 4 });
 });
 
+test('a cycle stays unready when some of its members are done or canceled', () => {
+  for (const status of ['done', 'canceled']) {
+    const pair = build([node(1, { status, blocks: [2] }), node(2, { blocks: [1] })]);
+    assert.deepEqual([pair.nodes['DEMO-2'].inCycle, pair.nodes['DEMO-2'].unmetHardDeps], [true, []], status);
+    assert.deepEqual([pair.ready, pair.nodes['DEMO-2'].isReady, pair.stats.ready], [[], false, 0], status);
+    assert.deepEqual([pair.waves, pair.unscheduled], [[], [{ identifier: 'DEMO-2', reason: 'cycle' }]], status);
+
+    const trio = build([node(1, { status, blocks: [2] }), node(2, { blocks: [3] }), node(3, { blocks: [1] }), node(4)]);
+    assert.deepEqual([trio.ready, trio.blocked], [['DEMO-4'], ['DEMO-3']], status);
+  }
+});
+
 test('an issue that depends on itself loses that edge and gets a warning', () => {
   const dag = build([node(1, { blocks: [1], soft: [1] }), node(2)]);
   assert.deepEqual([dag.edges, dag.cycles, codesOf(dag)], [[], [], ['self_dependency']]);
@@ -304,6 +316,29 @@ test('readiness truth table', () => {
 test('unknown dependencies are never ready', () => {
   const dag = build([node(1, { depsUnknown: true })]);
   assert.deepEqual([dag.ready, dag.blocked, dag.unscheduled], [[], [], [{ identifier: 'DEMO-1', reason: 'deps_unknown' }]]);
+});
+
+test('the ready issues are exactly the todo issues of the first wave', () => {
+  const random = seededRandom(11);
+  const oneOf = (values) => values[Math.floor(random() * values.length)];
+  let cyclesWithSettledMembers = 0;
+  for (let round = 0; round < 300; round += 1) {
+    const size = 2 + Math.floor(random() * 7);
+    const issues = Array.from({ length: size }, (_, index) => node(index + 1, {
+      status: oneOf(['done', 'canceled', 'active', 'todo', 'todo', 'todo']), tentative: random() < 0.1, depsUnknown: random() < 0.1,
+      relations: [
+        ...Array.from({ length: Math.floor(random() * 3) }, () => relation('blocks', 1 + Math.floor(random() * size))),
+        ...(random() < 0.1 ? [relation('blockedBy', 'OTHER-1')] : []),
+      ],
+    }));
+    const dag = build(issues);
+    const statusOf = Object.fromEntries(issues.map(({ identifier, status }) => [identifier, status]));
+    assert.deepEqual(dag.ready, (dag.waves[0]?.issues ?? []).filter((id) => statusOf[id] === 'todo'));
+    const unscheduled = new Set(dag.unscheduled.map(({ identifier }) => identifier));
+    assert.equal(dag.ready.some((id) => unscheduled.has(id) || dag.nodes[id].inCycle), false);
+    cyclesWithSettledMembers += dag.cycles.filter(({ nodes }) => nodes.some((id) => ['done', 'canceled'].includes(statusOf[id]))).length;
+  }
+  assert.ok(cyclesWithSettledMembers > 20, 'the random graphs cover the interesting case');
 });
 
 test('an outside blocker counts by its own status', () => {

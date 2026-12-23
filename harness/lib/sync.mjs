@@ -25,12 +25,13 @@ export class RoadmapError extends Error {
 // Small helpers
 // ---------------------------------------------------------------------------------------------
 
-/** Returns `run(task)`, which starts at most `max` tasks at a time. */
+/** Returns `run(task)`, which starts at most `max` tasks at a time, and always at least one. */
 function createLimiter(max) {
+  const slots = Math.max(1, Number(max) || 1);
   const waiting = [];
   let active = 0;
   const next = () => {
-    if (active >= max || waiting.length === 0) return;
+    if (active >= slots || waiting.length === 0) return;
     active += 1;
     const { task, resolve, reject } = waiting.shift();
     Promise.resolve().then(task).then(resolve, reject).finally(() => {
@@ -96,7 +97,7 @@ const mentions = (key) => {
 };
 
 function linkedIssueKey(linked) {
-  const value = typeof linked === 'object' && linked !== null ? linked.identifier : linked;
+  const value = typeof linked === 'object' && linked !== null ? linked.identifier ?? linked.url : linked;
   if (typeof value !== 'string') return null;
   const fromUrl = /\/issue\/([A-Za-z][A-Za-z0-9]*-\d+)(?=[/?#]|$)/i.exec(value);
   const key = fromUrl ? fromUrl[1] : value.trim();
@@ -351,10 +352,12 @@ export function assembleSnapshot(raw) {
     worktrees = null, workers = null, tasks = null, externalIssues = [], options = {}, warnings: fetchWarnings = [],
   } = raw;
 
-  const derived = issues.map((issue) => ({
-    ...deriveIssue(issue),
-    depsUnknown: Boolean(issue.relationsError) || !Array.isArray(issue.relations),
-  })).sort((a, b) => compareKeys(a.identifier, b.identifier));
+  const derived = issues.map((issue) => {
+    const relationsUnavailable = Boolean(issue.relationsError) || !Array.isArray(issue.relations);
+    // A list that was cut off can hide a blocker just like one that could not be read.
+    const depsUnknown = relationsUnavailable || Boolean(issue.relationsTruncated);
+    return { ...deriveIssue(issue), relationsUnavailable, depsUnknown };
+  }).sort((a, b) => compareKeys(a.identifier, b.identifier));
   const roadmapParents = [roadmapIssue, ...roadmapIssues].filter(Boolean)
     .sort((a, b) => compareKeys(keyOf(a), keyOf(b)));
 
@@ -393,10 +396,10 @@ export function assembleSnapshot(raw) {
     ...fetchWarnings,
     ...roadmapParents.flatMap((issue) => deriveIssue(issue).warnings),
     ...derived.flatMap((entry) => entry.warnings),
-    ...derived.filter((entry) => entry.depsUnknown).map(({ identifier, issue }) => makeWarning('relations_unavailable',
+    ...derived.filter((entry) => entry.relationsUnavailable).map(({ identifier, issue }) => makeWarning('relations_unavailable',
       `Relations of ${identifier} could not be read (${issue.relationsError?.code ?? 'missing'}); it will not be offered as ready`, [identifier])),
     ...derived.filter(({ issue }) => issue.relationsTruncated).map(({ identifier }) => makeWarning('relations_truncated',
-      `${identifier} has more relations than Orca returns; some dependencies may be missing`, [identifier])),
+      `${identifier} has more relations than Orca returns; it will not be offered as ready`, [identifier])),
     ...dag.warnings,
   ];
 
@@ -509,8 +512,8 @@ function selectIssues(listing, maxIssues) {
       warnings.push(makeWarning('relations_unavailable', 'An issue without a valid key was skipped'));
     } else if (!unique.has(keyOf(issue))) unique.set(keyOf(issue), issue);
   }
-  const newestFirst = [...unique.values()].sort((a, b) => (
-    Date.parse(b.updatedAt) - Date.parse(a.updatedAt) || compareKeys(keyOf(a), keyOf(b))));
+  const updated = (issue) => Date.parse(issue.updatedAt) || 0;
+  const newestFirst = [...unique.values()].sort((a, b) => updated(b) - updated(a) || compareKeys(keyOf(a), keyOf(b)));
   if (listing.truncated || newestFirst.length > maxIssues) {
     warnings.push(makeWarning('issues_truncated',
       `Showing the ${Math.min(maxIssues, newestFirst.length)} most recently updated issues; more exist`));
@@ -703,7 +706,9 @@ async function fetchOrcaOverview(orca, limit) {
     fetchOrcaSide(orca, { maxRuns: 10, limit }),
     Promise.all([orca.listRepos(), orca.listBots()]).catch((error) => error),
   ]);
-  const failed = side.worktrees === null || extras instanceof Error;
+  const sideFailed = side.worktrees === null;
+  const extrasFailed = extras instanceof Error;
+  const failed = sideFailed || extrasFailed;
   const { worktrees, liveWorkers } = summarizeOrca(side);
   const [repos, bots] = failed ? [[], []] : extras;
   return {
@@ -714,9 +719,12 @@ async function fetchOrcaOverview(orca, limit) {
       liveWorkers,
       bots: bots.map((bot) => bot.name ?? bot.id),
     },
-    warnings: extras instanceof Error && side.worktrees !== null
-      ? [makeWarning('orca_unavailable', `Orca repos or bots could not be read (${extras.code ?? extras.message})`)]
-      : side.warnings,
+    warnings: [
+      ...side.warnings,
+      ...(extrasFailed && !sideFailed
+        ? [makeWarning('orca_unavailable', `Orca repos or bots could not be read (${extras.code ?? extras.message})`)]
+        : []),
+    ],
   };
 }
 

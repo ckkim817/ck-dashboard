@@ -50,12 +50,17 @@ function savedIssue(result) {
   return { identifier: issue.identifier, url: issue.url ?? null };
 }
 
-/** Orca could not confirm a write. Reading it back settles whether it landed. */
+/**
+ * Runs a write. When Orca cannot confirm it, `landed` reads it back to settle whether it happened.
+ * Returns true when that check was needed and passed.
+ */
 async function confirmWrite(write, landed) {
   try {
     await write();
+    return false;
   } catch (error) {
     if (error.code !== 'linear_write_unconfirmed' || !(await landed())) throw error;
+    return true;
   }
 }
 
@@ -163,13 +168,13 @@ async function updateMeta({ orca, workspace, id, makePatch }) {
   const nextBody = upsertRoadmapMeta(body, patch);
   if (nextBody === body) return unchanged;
   const expected = parseRoadmapMeta(nextBody).meta;
-  const readBack = async () => parseRoadmapMeta((await describeIssue(orca, key, workspace)).description).meta;
-  await confirmWrite(
-    () => orca.saveIssue({ id: key, body: nextBody, workspace }),
-    async () => isDeepStrictEqual(await readBack(), expected),
-  );
-  const stored = await readBack();
-  if (!isDeepStrictEqual(stored, expected)) {
+  let stored;
+  const storedAsExpected = async () => {
+    stored = parseRoadmapMeta((await describeIssue(orca, key, workspace)).description).meta;
+    return isDeepStrictEqual(stored, expected);
+  };
+  const verified = await confirmWrite(() => orca.saveIssue({ id: key, body: nextBody, workspace }), storedAsExpected);
+  if (!verified && !(await storedAsExpected())) {
     throw new RoadmapError('meta_verify_failed', `${key} was saved, but its roadmap-meta reads back differently`,
       { expected, actual: stored });
   }
