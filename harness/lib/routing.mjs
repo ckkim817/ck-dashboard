@@ -4,12 +4,27 @@
 /** Highest effort a model accepts at launch. Change this line when the runtime accepts more. */
 export const EFFORT_CAPS = { 'antigravity/gemini-4-neon': 'high' };
 
-/** The policy uses two tiers only; nothing runs below `high`. */
-const EFFORTS = ['high', 'xhigh'];
+/** Every effort the policy uses, lowest first; nothing runs below `high`. */
+const EFFORTS = ['high', 'xhigh', 'max'];
 
-const FABLE = { agent: 'claude', model: 'claude-fable-5-2' };
 const OPUS = { agent: 'claude', model: 'claude-opus-5-6' };
 const NEON = { agent: 'antigravity', model: 'gemini-4-neon' };
+
+const GENERAL = { low: 'high', medium: 'high', high: 'xhigh' };
+const FRONTEND = { low: 'high', medium: 'xhigh', high: 'max' };
+
+/**
+ * Who does what, and the intended effort per complexity before EFFORT_CAPS. The orchestrator skill and
+ * bot/SOUL.md show this table to people; test/kit.test.mjs fails when a copy differs.
+ */
+export const POLICY = {
+  orchestrator: { target: NEON, efforts: GENERAL },
+  brainstorm: { target: OPUS, efforts: GENERAL },
+  brainstormFrontend: { target: OPUS, efforts: FRONTEND },
+  impl: { target: OPUS, efforts: GENERAL },
+  implFrontend: { target: OPUS, efforts: FRONTEND },
+  review: { target: NEON, efforts: GENERAL },
+};
 
 const refOf = ({ agent, model }) => `${agent}/${model}`;
 
@@ -27,21 +42,27 @@ function route(target, intendedEffort) {
   return { ...target, effort, intendedEffort, effortCapped: effort !== intendedEffort, ref };
 }
 
+const { target: orchestrator, efforts: orchestratorEfforts } = POLICY.orchestrator;
+
 export const ORCHESTRATOR = {
-  ...NEON,
-  effort: capEffort(refOf(NEON), 'high'),
-  decompositionEffort: capEffort(refOf(NEON), 'xhigh'),
-  ref: refOf(NEON),
+  ...orchestrator,
+  effort: capEffort(refOf(orchestrator), orchestratorEfforts.medium),
+  decompositionEffort: capEffort(refOf(orchestrator), orchestratorEfforts.high),
+  ref: refOf(orchestrator),
 };
 
-/** `effort` is always launchable; `intendedEffort` is the policy tier before the cap. */
+/**
+ * `effort` is always launchable; `intendedEffort` is the policy value before the cap.
+ * A missing or unknown complexity counts as medium.
+ */
 export function routeModels({ complexity, domain } = {}) {
-  const high = String(complexity ?? '').trim().toLowerCase() === 'high';
+  const given = String(complexity ?? '').trim().toLowerCase();
+  const level = Object.hasOwn(GENERAL, given) ? given : 'medium';
   const frontend = String(domain ?? '').trim().toLowerCase() === 'frontend';
-  const stageEffort = high ? 'xhigh' : 'high';
+  const routeFor = ({ target, efforts }) => route(target, efforts[level]);
   return {
-    brainstorm: route(high || frontend ? FABLE : OPUS, 'high'),
-    impl: route(frontend ? FABLE : OPUS, stageEffort),
-    review: { ...route(NEON, stageEffort), recheckEffort: capEffort(refOf(NEON), 'high') },
+    brainstorm: routeFor(frontend ? POLICY.brainstormFrontend : POLICY.brainstorm),
+    impl: routeFor(frontend ? POLICY.implFrontend : POLICY.impl),
+    review: { ...routeFor(POLICY.review), recheckEffort: capEffort(refOf(POLICY.review.target), 'high') },
   };
 }

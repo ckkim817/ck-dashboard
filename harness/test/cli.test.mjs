@@ -121,7 +121,7 @@ test('ready routes each issue, and never above what Neon accepts', async () => {
     const { brainstorm, impl, review } = result.ready.find(({ identifier }) => identifier === key).routing;
     return [brainstorm.model, brainstorm.effort, impl.model, impl.effort, review.effort, review.intendedEffort, review.recheckEffort];
   };
-  assert.deepEqual(routingOf('DEMO-6'), ['claude-fable-5-2', 'high', 'claude-fable-5-2', 'xhigh', 'high', 'xhigh', 'high']);
+  assert.deepEqual(routingOf('DEMO-6'), ['claude-opus-5-6', 'max', 'claude-opus-5-6', 'max', 'high', 'xhigh', 'high']);
   assert.deepEqual(routingOf('DEMO-4'), ['claude-opus-5-6', 'high', 'claude-opus-5-6', 'high', 'high', 'high', 'high']);
   const neon = [];
   JSON.parse(stdout, (key, value) => {
@@ -147,7 +147,7 @@ test('ready for people shows routes and blockers', async () => {
   const { stdout } = await runCli(['ready', '--parent', PARENT], { orca: createFakeOrca(readyDemo()) });
   assert.match(stdout, /^Dispatchable: DEMO-4, DEMO-6$/m);
   assert.match(stdout, /DEMO-5 .*already in flight/);
-  assert.match(stdout, /impl claude\/claude-fable-5-2@xhigh/);
+  assert.match(stdout, /impl claude\/claude-opus-5-6@max/);
   assert.match(stdout, /^Blocked: DEMO-7 <- DEMO-4, DEMO-5, DEMO-6$/m);
 });
 
