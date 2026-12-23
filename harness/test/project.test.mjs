@@ -1,0 +1,54 @@
+import assert from 'node:assert/strict';
+import { execFile } from 'node:child_process';
+import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
+import path from 'node:path';
+import test from 'node:test';
+import { promisify } from 'node:util';
+
+const ROOT = path.join(import.meta.dirname, '..');
+const read = (file) => readFileSync(path.join(ROOT, file), 'utf8');
+
+test('the package has no dependencies and no node_modules', () => {
+  const manifest = JSON.parse(read('package.json'));
+  assert.equal(manifest.dependencies, undefined);
+  assert.equal(manifest.devDependencies, undefined);
+  assert.equal(manifest.type, 'module');
+  assert.equal(manifest.engines.node, '>=26');
+  assert.equal(manifest.scripts.test, 'node --test');
+  assert.equal(manifest.bin['roadmap-ctl'], 'bin/roadmap-ctl.mjs');
+  assert.equal(existsSync(path.join(ROOT, 'node_modules')), false);
+});
+
+test('pure modules use no Node built-ins, process, clock or randomness', () => {
+  for (const file of ['lib/roadmap-meta.mjs', 'lib/dag.mjs', 'lib/routing.mjs']) {
+    const source = read(file);
+    for (const forbidden of ['node:', 'process.', 'Date.now', 'Math.random', 'new Date']) {
+      assert.equal(source.includes(forbidden), false, `${file} contains ${forbidden}`);
+    }
+  }
+});
+
+test('only lib/orca.mjs can start the Orca CLI', () => {
+  for (const file of readdirSync(path.join(ROOT, 'lib')).filter((name) => name !== 'orca.mjs')) {
+    assert.equal(read(`lib/${file}`).includes('child_process'), false, file);
+  }
+});
+
+test('the CLI is executable, has a shebang, and does not run on import', async () => {
+  const file = path.join(ROOT, 'bin', 'roadmap-ctl.mjs');
+  assert.equal(readFileSync(file, 'utf8').startsWith('#!/usr/bin/env node\n'), true);
+  assert.notEqual(statSync(file).mode & 0o111, 0);
+  const script = `const cli = await import(${JSON.stringify(file)}); console.log(typeof cli.main, process.exitCode);`;
+  const { stdout, stderr } = await promisify(execFile)(process.execPath, ['--input-type=module', '-e', script]);
+  assert.equal(stdout, 'function undefined\n');
+  assert.equal(stderr, '');
+});
+
+test('no file in the harness contains a personal home path', () => {
+  const files = readdirSync(ROOT, { recursive: true, withFileTypes: true }).filter((entry) => entry.isFile());
+  assert.ok(files.length > 20);
+  for (const entry of files) {
+    const text = readFileSync(path.join(entry.parentPath, entry.name), 'utf8');
+    assert.doesNotMatch(text, /\/(?:Users|home)\/[A-Za-z]/, path.join(entry.parentPath, entry.name));
+  }
+});

@@ -1,0 +1,16 @@
+{
+  "name": "roadmap-harness",
+  "version": "0.1.0",
+  "description": "Linear roadmap DAG engine and roadmap-ctl CLI, read and written through the Orca CLI.",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=26"
+  },
+  "bin": {
+    "roadmap-ctl": "bin/roadmap-ctl.mjs"
+  },
+  "scripts": {
+    "test": "node --test"
+  }
+}

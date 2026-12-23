@@ -1,0 +1,412 @@
+import assert from 'node:assert/strict';
+import { execFile } from 'node:child_process';
+import {
+  chmodSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, statSync, symlinkSync, writeFileSync,
+} from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import test from 'node:test';
+import { promisify } from 'node:util';
+
+import { RoadmapError } from '../lib/sync.mjs';
+import { runCli } from '../test-support/cli.mjs';
+import {
+  FakeOrcaError, PARENT, WORKSPACE_ID, addIssue, callsOf, createFakeOrca, findIssue, loadDemo, readGolden, relate, setState,
+} from '../test-support/demo.mjs';
+
+const ROOT = path.join(import.meta.dirname, '..');
+const CLI = path.join(ROOT, 'bin', 'roadmap-ctl.mjs');
+
+function temporaryDirectory(t) {
+  const directory = realpathSync(mkdtempSync(path.join(os.tmpdir(), 'cli-test-')));
+  t.after(() => rmSync(directory, { recursive: true, force: true }));
+  return directory;
+}
+
+/** Mutations that record their arguments and answer with `result`, or throw it when it is an error. */
+function recordingMutations(result = { identifier: 'DEMO-9', url: 'https://linear.app/demo/issue/DEMO-9', changed: true, meta: {} }) {
+  const calls = [];
+  const names = ['createRoadmap', 'createIssue', 'setMeta', 'addDependency', 'removeDependency'];
+  const mutations = Object.fromEntries(names.map((name) => [name, async ({ orca, onWarning, ...args }) => {
+    calls.push([name, args]);
+    if (result instanceof Error) throw result;
+    return result;
+  }]));
+  return { mutations, calls, orca: createFakeOrca(loadDemo()) };
+}
+
+// --- status and ready -------------------------------------------------------------------------
+
+test('status --json prints the snapshot and nothing else on stdout', async () => {
+  const demo = loadDemo();
+  assert.deepEqual((await runCli(['status', '--parent', PARENT, '--json'], { orca: createFakeOrca(demo) })).json,
+    { ok: true, result: readGolden() });
+
+  addIssue(demo, 'DEMO-20', { description: 'no meta' });
+  const { code, json, stderr } = await runCli(['status', '--parent', PARENT, '--json'], { orca: createFakeOrca(demo) });
+  assert.equal(code, 0);
+  assert.equal(json.result.warnings.length, 1);
+  assert.match(stderr, /^roadmap-ctl: info: DEMO-20 has no roadmap-meta block \[meta_missing\]\n$/);
+});
+
+test('status for people names every issue and the ready line', async () => {
+  const demo = loadDemo();
+  setState(demo, 'DEMO-3', 'Done');
+  const { code, stdout, stderr } = await runCli(['status', '--parent', PARENT], { orca: createFakeOrca(demo) });
+  assert.equal(code, 0);
+  for (const { identifier, title } of demo.issues) {
+    assert.ok(stdout.includes(identifier), identifier);
+    assert.ok(stdout.includes(title), title);
+  }
+  assert.match(stdout, /^Ready: DEMO-4, DEMO-5, DEMO-6$/m);
+  assert.match(stdout, /^Progress 1\/5 \(20%\)/m);
+  assert.match(stdout, /^Wave 2: DEMO-7$/m);
+  assert.match(stdout, /제안 · L1 \(DEMO-8\)/);
+  assert.equal(stderr.includes('undefined'), false);
+});
+
+test('issue text cannot send control sequences to the terminal', async () => {
+  const demo = loadDemo();
+  findIssue(demo, 'DEMO-4').title = 'evil\u001b[2J\u009b31m\u202etitle\nReady: DEMO-4';
+  addIssue(demo, 'DEMO-20', { description: '```roadmap-meta\nsoft_deps: ["\\u001b[31mx"]\nlane: "\\u001b]0;x\\u0007"\n```' });
+  for (const command of ['status', 'ready']) {
+    const { stdout, stderr } = await runCli([command, '--parent', PARENT], { orca: createFakeOrca(demo) });
+    assert.doesNotMatch(stdout + stderr, /[\u0000-\u0009\u000b-\u001f\u007f-\u009f\u202a-\u202e]/);
+    assert.doesNotMatch(stdout, /^Ready: DEMO-4$/m);
+  }
+});
+
+test('status --no-orca skips Orca session data', async () => {
+  const orca = createFakeOrca(loadDemo());
+  const { json } = await runCli(['status', '--parent', PARENT, '--no-orca', '--json'], { orca });
+  assert.equal(json.result.orca.available, false);
+  assert.deepEqual(callsOf(orca, 'listWorktrees'), []);
+});
+
+/** DEMO-3 done, and one ready issue already being worked on. */
+function readyDemo() {
+  const demo = loadDemo();
+  setState(demo, 'DEMO-3', 'Done');
+  demo.workers.run_demo_b = [
+    { dispatchId: 'ctx_5', taskId: 'task_5', state: 'ready', outcome: 'in_progress', liveness: 'live', terminalState: 'active', workspace: 'x' },
+    { dispatchId: 'ctx_4', taskId: 'task_4', state: 'succeeded', liveness: 'live', terminalState: 'reclaimable', workspace: 'x' },
+  ];
+  demo.tasks.run_demo_b = [
+    { id: 'task_5', status: 'dispatched', title: 'DEMO-5 brainstorm' }, { id: 'task_4', status: 'completed', title: 'DEMO-4 brainstorm' },
+  ];
+  return demo;
+}
+
+test('ready --json lists what can be dispatched', async () => {
+  const { code, json: { result } } = await runCli(['ready', '--parent', PARENT, '--json'], { orca: createFakeOrca(readyDemo()) });
+  assert.equal(code, 0);
+  assert.deepEqual(Object.keys(result), ['schemaVersion', 'generatedAt', 'scope', 'orchestrator', 'ready', 'dispatchable', 'inFlight',
+    'active', 'blocked', 'waves', 'warnings']);
+  assert.deepEqual(Object.keys(result.ready[0]), ['identifier', 'title', 'url', 'lane', 'code', 'complexity', 'domain', 'phase', 'wave',
+    'inFlight', 'routing']);
+  assert.deepEqual(result.ready.map(({ identifier }) => identifier), ['DEMO-4', 'DEMO-5', 'DEMO-6']);
+  assert.deepEqual(result.dispatchable, ['DEMO-4', 'DEMO-6'], 'a finished worker does not hold DEMO-4 back');
+  assert.deepEqual(result.inFlight, ['DEMO-5']);
+  assert.deepEqual(result.active, []);
+  assert.deepEqual(result.blocked, [
+    { identifier: 'DEMO-7', title: '전체 흐름 통합 검증', unmetHardDeps: ['DEMO-4', 'DEMO-5', 'DEMO-6'], inCycle: false },
+  ]);
+  assert.deepEqual(result.waves[0], { index: 1, issues: ['DEMO-4', 'DEMO-5', 'DEMO-6'] });
+  assert.equal(result.orchestrator.effort, 'high');
+});
+
+test('ready routes each issue, and never above what Neon accepts', async () => {
+  const { json: { result }, stdout } = await runCli(['ready', '--parent', PARENT, '--json'], { orca: createFakeOrca(readyDemo()) });
+  const routingOf = (key) => {
+    const { brainstorm, impl, review } = result.ready.find(({ identifier }) => identifier === key).routing;
+    return [brainstorm.model, brainstorm.effort, impl.model, impl.effort, review.effort, review.intendedEffort, review.recheckEffort];
+  };
+  assert.deepEqual(routingOf('DEMO-6'), ['claude-fable-5-2', 'high', 'claude-fable-5-2', 'xhigh', 'high', 'xhigh', 'high']);
+  assert.deepEqual(routingOf('DEMO-4'), ['claude-opus-5-6', 'high', 'claude-opus-5-6', 'high', 'high', 'high', 'high']);
+  const neon = [];
+  JSON.parse(stdout, (key, value) => {
+    if (value?.model === 'gemini-4-neon') neon.push(value);
+    return value;
+  });
+  assert.equal(neon.length, 4);
+  for (const route of neon) assert.equal(route.effort, 'high');
+});
+
+test('ready for people shows routes and blockers', async () => {
+  const { stdout } = await runCli(['ready', '--parent', PARENT], { orca: createFakeOrca(readyDemo()) });
+  assert.match(stdout, /^Dispatchable: DEMO-4, DEMO-6$/m);
+  assert.match(stdout, /DEMO-5 .*already in flight/);
+  assert.match(stdout, /impl claude\/claude-fable-5-2@xhigh/);
+  assert.match(stdout, /^Blocked: DEMO-7 <- DEMO-4, DEMO-5, DEMO-6$/m);
+});
+
+test('a dependency cycle shows up without failing the command', async () => {
+  const demo = loadDemo();
+  relate(demo, 'DEMO-7', 'blocks', 'DEMO-3');
+  const { code, stdout, stderr } = await runCli(['status', '--parent', PARENT], { orca: createFakeOrca(demo) });
+  assert.equal(code, 0);
+  assert.match(stdout, /^Unscheduled: .*DEMO-3 \(cycle\)/m);
+  assert.match(stderr, /error: Dependency cycle/);
+});
+
+test('scope: flags replace the environment, the environment beats auto', async () => {
+  const scopeFor = async (argv, env) => {
+    const { json } = await runCli(['status', '--no-orca', '--json', ...argv], { env, orca: createFakeOrca(loadDemo()) });
+    return json.ok ? json.result.scope.kind : json.error.code;
+  };
+  assert.equal(await scopeFor([], {}), 'team');
+  assert.equal(await scopeFor([], { ROADMAP_PARENT: PARENT }), 'parent');
+  assert.equal(await scopeFor(['--team', 'DEMO'], { ROADMAP_PARENT: PARENT }), 'team');
+  assert.equal(await scopeFor(['--parent', PARENT], { ROADMAP_PROJECT: 'Library', ROADMAP_TEAM: 'NOPE' }), 'parent');
+  assert.equal(await scopeFor([], { ROADMAP_PROJECT: 'Missing' }), 'not_found');
+  assert.equal(await scopeFor([], { ROADMAP_PARENT: 'not a key' }), 'invalid_argument');
+  assert.equal(await scopeFor([], { ROADMAP_TEAM: 'NOPE' }), 'not_found');
+
+  const orca = createFakeOrca(loadDemo());
+  await runCli(['status', '--parent', PARENT], { env: { ROADMAP_WORKSPACE: WORKSPACE_ID }, orca });
+  assert.deepEqual(callsOf(orca, 'listTeams'), []);
+});
+
+// --- usage and exit codes ---------------------------------------------------------------------
+
+test('usage errors exit 2 with a JSON error', async () => {
+  const cases = [
+    [[], 'usage'], [['nope'], 'usage'], [['dashboard'], 'usage'], [['status', '--nope'], 'usage'], [['status', 'extra'], 'usage'],
+    [['roadmap', 'create'], 'usage'], [['issue', 'create', '--parent', PARENT], 'usage'], [['issue', 'create', '--title', 'T'], 'usage'],
+    [['status', '--parent', PARENT, '--project', 'P'], 'usage'], [['ready', '--parent', 'DEMO'], 'invalid_argument'],
+    [['meta', 'set', 'DEMO-3'], 'usage'], [['meta', 'set', 'DEMO-3', 'novalue'], 'usage'], [['meta', 'set', 'DEMO-3', 'a=1', '--unset', 'a'], 'usage'],
+    [['meta', 'set', 'DEMO', 'lane=A'], 'invalid_argument'], [['meta', 'set', 'DEMO-3', 'lanes=[a'], 'invalid_meta_value'],
+    [['meta', 'set', 'DEMO-3', 'complexity=huge'], 'invalid_meta_value'],
+    [['dep', 'add', 'DEMO-3'], 'usage'], [['dep', 'add', 'DEMO-3', '--blocks', 'DEMO-4', '--soft', 'DEMO-5'], 'usage'],
+    [['dep', 'rm', 'DEMO-3', '--blocks', 'DEMO-4', '--force'], 'usage'], [['dep', 'add', 'x', '--blocks', 'DEMO-4'], 'invalid_argument'],
+    [['issue', 'create', '--parent', PARENT, '--title', 'T', '--body-file', '/nonexistent/body.md'], 'invalid_argument'],
+    [['dashboard', 'start', '--port', '99999'], 'invalid_argument'], [['bot', 'apply'], 'usage'],
+  ];
+  for (const [argv, expected] of cases) {
+    const orca = createFakeOrca(loadDemo());
+    const { code, json } = await runCli([...argv, '--json'], { orca });
+    assert.deepEqual([code, json.ok, json.error.code], [2, false, expected], argv.join(' '));
+    assert.equal(orca.calls.some(([method]) => /^(save|add|remove|set)/.test(method)), false);
+  }
+  const plain = await runCli(['nope']);
+  assert.deepEqual([plain.code, plain.stdout], [2, '']);
+  assert.match(plain.stderr, /^roadmap-ctl: unknown command: nope \[usage\]\n$/);
+});
+
+test('exit codes follow the error code', async () => {
+  const codes = {
+    1: ['meta_verify_failed', 'partial_failure', 'dep_remove_failed', 'internal'],
+    2: ['invalid_meta_value', 'invalid_argument', 'usage', 'scope_required', 'ambiguous_workspace'],
+    3: ['would_create_cycle', 'cycle_check_incomplete', 'not_found'],
+  };
+  const run = async (error) => runCli(['dep', 'add', 'DEMO-3', '--blocks', 'DEMO-4', '--json'], recordingMutations(error));
+  for (const [exit, list] of Object.entries(codes)) {
+    for (const code of list) {
+      const result = await run(new RoadmapError(code, 'why', { detail: 1 }));
+      assert.equal(result.code, Number(exit), code);
+      assert.deepEqual(result.json, { ok: false, error: { code, message: 'why', data: { detail: 1 } } });
+    }
+  }
+  const orcaError = await run(new FakeOrcaError('linear_network_error'));
+  assert.deepEqual([orcaError.code, orcaError.json.error.code], [1, 'linear_network_error']);
+  assert.equal((await run(new FakeOrcaError('not_found'))).code, 1, 'an Orca code never borrows a CLI meaning');
+  const crash = await run(Object.assign(new TypeError('bug'), { code: 'ENOENT' }));
+  assert.deepEqual([crash.code, crash.json.error.code], [1, 'internal']);
+});
+
+test('help and version', async () => {
+  const help = await runCli(['--help']);
+  assert.equal(help.code, 0);
+  for (const command of ['status', 'ready', 'roadmap create', 'issue create', 'meta set', 'dep add', 'dashboard', 'bot apply', 'install']) {
+    assert.ok(help.stdout.includes(command), command);
+  }
+  assert.equal((await runCli(['meta', 'set', '--help'])).code, 0);
+  const { version } = JSON.parse(readFileSync(path.join(ROOT, 'package.json'), 'utf8'));
+  assert.equal((await runCli(['--version'])).stdout, `${version}\n`);
+  assert.deepEqual((await runCli(['--version', '--json'])).json, { ok: true, result: { version } });
+});
+
+// --- write commands map arguments -------------------------------------------------------------
+
+test('write commands pass the workspace from flag, then environment, then nothing', async () => {
+  const commands = {
+    createRoadmap: ['roadmap', 'create', '--title', 'T', '--team', 'DEMO'],
+    createIssue: ['issue', 'create', '--parent', PARENT, '--title', 'T'],
+    setMeta: ['meta', 'set', 'DEMO-3', 'lane=A'],
+    addDependency: ['dep', 'add', 'DEMO-3', '--blocks', 'DEMO-4'],
+    removeDependency: ['dep', 'rm', 'DEMO-3', '--blocks', 'DEMO-4'],
+  };
+  const cases = [
+    [['--workspace', 'W'], { ROADMAP_WORKSPACE: 'E' }, 'W'], [[], { ROADMAP_WORKSPACE: 'E' }, 'E'], [[], {}, undefined], [[], { ROADMAP_WORKSPACE: '' }, undefined],
+  ];
+  for (const [name, argv] of Object.entries(commands)) {
+    for (const [extra, env, expected] of cases) {
+      const recorder = recordingMutations();
+      const { code } = await runCli([...argv, ...extra], { ...recorder, env });
+      assert.equal(code, 0);
+      assert.deepEqual(recorder.calls.map(([method, args]) => [method, args.workspace, 'workspace' in args]), [[name, expected, true]]);
+    }
+  }
+});
+
+test('write commands map every option', async () => {
+  const mapped = async (argv, deps = {}) => {
+    const recorder = recordingMutations();
+    const { code } = await runCli(argv, { ...recorder, ...deps });
+    assert.equal(code, 0);
+    const [[, { workspace, ...args }]] = recorder.calls;
+    return args;
+  };
+  assert.deepEqual(await mapped(['meta', 'set', 'DEMO-3', 'phase=implementing', '--unset', 'badge']),
+    { id: 'DEMO-3', patch: { phase: 'implementing', badge: null } });
+  assert.deepEqual(await mapped(['meta', 'set', 'DEMO-3', 'a=null', 'b=[x, "y, z"]', 'c=1.5', 'd=true', 'e=k=v', 'f=', 'g="12"']),
+    { id: 'DEMO-3', patch: { a: null, b: ['x', 'y, z'], c: 1.5, d: true, e: 'k=v', f: '', g: '12' } });
+  assert.deepEqual(await mapped(['dep', 'add', 'DEMO-5', '--blocked-by', 'DEMO-3', '--force']),
+    { id: 'DEMO-5', kind: 'blocked-by', other: 'DEMO-3', force: true });
+  assert.deepEqual(await mapped(['dep', 'add', 'DEMO-5', '--soft', 'DEMO-3']), { id: 'DEMO-5', kind: 'soft', other: 'DEMO-3', force: false });
+  assert.deepEqual(await mapped(['dep', 'rm', 'DEMO-5', '--related', 'DEMO-3']), { id: 'DEMO-5', kind: 'related', other: 'DEMO-3' });
+  assert.deepEqual(await mapped(['roadmap', 'create', '--title', 'T', '--lanes', 'A, B ,,C', '--repo', 'r', '--summary', 's'], { env: { ROADMAP_TEAM: 'DEMO' } }),
+    { team: 'DEMO', title: 'T', lanes: ['A', 'B', 'C'], repo: 'r', summary: 's' });
+  assert.deepEqual(await mapped(['issue', 'create', '--parent', PARENT, '--title', 'T', '--lane', 'A', '--code', '12', '--complexity', 'high',
+    '--domain', 'infra', '--summary', 's', '--phase', 'backlog', '--tentative', '--blocked-by', 'DEMO-3', '--blocked-by', 'DEMO-4', '--blocks', 'DEMO-7',
+    '--soft-dep', 'DEMO-8', '--state', 'Todo', '--body-file', '-'], { readStdin: async () => 'from stdin' }), {
+    parent: PARENT, title: 'T', body: 'from stdin', state: 'Todo', blockedBy: ['DEMO-3', 'DEMO-4'], blocks: ['DEMO-7'], softDeps: ['DEMO-8'],
+    meta: { lane: 'A', code: '12', phase: 'backlog', complexity: 'high', domain: 'infra', tentative: true, summary: 's' },
+  });
+  const bare = await mapped(['issue', 'create', '--parent', PARENT, '--title', 'T']);
+  assert.deepEqual([bare.body, bare.meta, bare.blockedBy], [undefined, {}, []]);
+});
+
+test('write commands work through the real library', async () => {
+  const demo = loadDemo();
+  const orca = createFakeOrca(demo);
+  const created = await runCli(['issue', 'create', '--parent', PARENT, '--title', 'Extra', '--lane', 'Nowhere', '--blocked-by', 'DEMO-3', '--json'], { orca });
+  assert.deepEqual([created.code, created.json.result.identifier], [0, 'DEMO-9']);
+  assert.match(created.stderr, /Nowhere/);
+  const meta = await runCli(['meta', 'set', 'DEMO-9', 'phase=implementing', '--json'], { orca });
+  assert.deepEqual(meta.json.result, { identifier: 'DEMO-9', changed: true, meta: { lane: 'Nowhere', phase: 'implementing' } });
+  const cycle = await runCli(['dep', 'add', 'DEMO-3', '--blocked-by', 'DEMO-9', '--json'], { orca });
+  assert.deepEqual([cycle.code, cycle.json.error.code, cycle.json.error.data.path], [3, 'would_create_cycle', ['DEMO-3', 'DEMO-9']]);
+  assert.equal((await runCli(['dep', 'rm', 'DEMO-9', '--blocked-by', 'DEMO-3'], { orca })).stdout, 'changed\n');
+});
+
+// --- bot apply --------------------------------------------------------------------------------
+
+function botSetup(t, { bots = [{ id: 'id-1', name: 'DemoBot' }], soul = 'new soul\n', existing } = {}) {
+  const directory = temporaryDirectory(t);
+  const source = path.join(directory, 'source.md');
+  if (soul !== null) writeFileSync(source, soul);
+  const botsDir = path.join(directory, 'bots');
+  const target = path.join(botsDir, 'DemoBot', 'SOUL.md');
+  if (existing !== undefined) {
+    mkdirSync(path.dirname(target), { recursive: true });
+    writeFileSync(target, existing);
+    chmodSync(target, 0o600);
+  }
+  const demo = { ...loadDemo(), bots };
+  const orca = createFakeOrca(demo);
+  const run = (...argv) => runCli(['bot', 'apply', ...argv, '--soul-path', source, '--json'], { orca, env: { ORCA_BOTS_DIR: botsDir } });
+  return { orca, run, target, botsDir, backups: () => readdirSync(path.dirname(target)).filter((name) => name !== 'SOUL.md') };
+}
+
+test('bot apply refuses unknown bots, unsafe names and unsupported efforts', async (t) => {
+  const missing = botSetup(t, { bots: [] });
+  const result = await missing.run('DemoBot');
+  assert.deepEqual([result.code, result.json.error.code], [3, 'bot_not_found']);
+  assert.match(result.json.error.message, /in Orca first/);
+
+  const { run, orca, target } = botSetup(t);
+  for (const name of ['../x', '.hidden', 'a/b', 'x'.repeat(65)]) {
+    const refused = await run(name);
+    assert.deepEqual([refused.code, refused.json.error.code], [2, 'invalid_argument'], name);
+  }
+  for (const effort of ['xhigh', 'medium', 'max']) {
+    const refused = await run('DemoBot', '--effort', effort);
+    assert.deepEqual([refused.code, refused.json.error.code], [2, 'invalid_argument'], effort);
+    assert.match(refused.json.error.message, /gemini-4-neon/);
+  }
+  assert.deepEqual(callsOf(orca, 'setBot'), []);
+  assert.equal(existsSync(target), false);
+
+  const noSoul = botSetup(t, { soul: null });
+  const absent = await noSoul.run('DemoBot');
+  assert.deepEqual([absent.code, absent.json.error.code], [3, 'soul_not_found']);
+});
+
+test('bot apply replaces a different SOUL after backing it up', async (t) => {
+  const { run, orca, target, backups } = botSetup(t, { existing: 'old soul\n' });
+  const { code, json: { result } } = await run('DemoBot');
+  assert.equal(code, 0);
+  assert.deepEqual(result, {
+    bot: 'DemoBot', soulPath: target, soulChanged: true, backupPath: `${target}.bak.20260120080000`,
+    model: { agent: 'antigravity', model: 'gemini-4-neon', effort: 'high' }, dryRun: false,
+  });
+  assert.equal(readFileSync(target, 'utf8'), 'new soul\n');
+  assert.equal(statSync(target).mode & 0o777, 0o600);
+  assert.equal(readFileSync(result.backupPath, 'utf8'), 'old soul\n');
+  assert.deepEqual(callsOf(orca, 'setBot'), [['DemoBot', { agent: 'antigravity', model: 'gemini-4-neon', effort: 'high' }]]);
+
+  const again = await run('DemoBot', '--effort', 'high');
+  assert.deepEqual([again.json.result.soulChanged, again.json.result.backupPath], [false, null]);
+  assert.deepEqual(backups(), ['SOUL.md.bak.20260120080000']);
+  assert.deepEqual(callsOf(orca, 'setBot')[1], callsOf(orca, 'setBot')[0]);
+
+  writeFileSync(target, 'edited by hand\n');
+  assert.equal((await run('DemoBot')).json.result.backupPath, `${target}.bak.20260120080000-1`, 'an earlier backup is never overwritten');
+});
+
+test('bot apply matches a bot that only has an id, and creates a missing SOUL', async (t) => {
+  const { run, target } = botSetup(t, { bots: [{ id: 'DemoBot' }] });
+  const { json: { result } } = await run('DemoBot');
+  assert.deepEqual([result.soulChanged, result.backupPath], [true, null]);
+  assert.equal(readFileSync(target, 'utf8'), 'new soul\n');
+});
+
+test('bot apply --dry-run only reports', async (t) => {
+  const { run, orca, target, backups } = botSetup(t, { existing: 'old soul\n' });
+  const { code, json: { result } } = await run('DemoBot', '--dry-run');
+  assert.deepEqual([code, result.dryRun, result.soulChanged], [0, true, true]);
+  assert.equal(readFileSync(target, 'utf8'), 'old soul\n');
+  assert.deepEqual([backups(), callsOf(orca, 'setBot')], [[], []]);
+});
+
+// --- install ----------------------------------------------------------------------------------
+
+test('install creates a working symlink and is repeatable', async (t) => {
+  const directory = path.join(temporaryDirectory(t), 'new', 'bin');
+  const run = () => runCli(['install', '--bin-dir', directory, '--json'], { env: { PATH: directory } });
+  const link = path.join(directory, 'roadmap-ctl');
+  const first = await run();
+  assert.deepEqual([first.code, first.json.result], [0, { path: link, target: realpathSync(CLI), changed: true }]);
+  assert.equal(first.stderr, '');
+  assert.equal(realpathSync(link), realpathSync(CLI));
+  assert.equal((await run()).json.result.changed, false);
+
+  const { version } = JSON.parse(readFileSync(path.join(ROOT, 'package.json'), 'utf8'));
+  assert.equal((await promisify(execFile)(link, ['--version'])).stdout, `${version}\n`);
+});
+
+test('install replaces other symlinks but never a real file', async (t) => {
+  const directory = temporaryDirectory(t);
+  const link = path.join(directory, 'roadmap-ctl');
+  const run = () => runCli(['install', '--bin-dir', directory, '--json']);
+  symlinkSync('/nonexistent/old-cli', link);
+  const replaced = await run();
+  assert.equal(replaced.json.result.changed, true);
+  assert.match(replaced.stderr, /not on PATH/);
+  assert.equal(realpathSync(link), realpathSync(CLI));
+  assert.deepEqual(readdirSync(directory), ['roadmap-ctl']);
+
+  rmSync(link);
+  writeFileSync(link, 'mine');
+  const refused = await run();
+  assert.deepEqual([refused.code, refused.json.error.code], [3, 'install_conflict']);
+  assert.equal(readFileSync(link, 'utf8'), 'mine');
+  assert.equal(lstatSync(link).isFile(), true);
+});
+
+test('install defaults to ~/.local/bin of the current user', async (t) => {
+  const home = temporaryDirectory(t);
+  const { json } = await runCli(['install', '--json'], { homedir: () => home });
+  assert.equal(json.result.path, path.join(home, '.local', 'bin', 'roadmap-ctl'));
+});

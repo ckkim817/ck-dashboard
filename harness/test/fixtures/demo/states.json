@@ -1,0 +1,51 @@
+[
+  {
+    "id": "00000000-0000-4000-8000-000000000910",
+    "name": "Backlog",
+    "type": "backlog",
+    "color": "#bec2c8",
+    "position": 0
+  },
+  {
+    "id": "00000000-0000-4000-8000-000000000911",
+    "name": "Todo",
+    "type": "unstarted",
+    "color": "#e2e2e2",
+    "position": 1
+  },
+  {
+    "id": "00000000-0000-4000-8000-000000000912",
+    "name": "In Progress",
+    "type": "started",
+    "color": "#f2c94c",
+    "position": 2
+  },
+  {
+    "id": "00000000-0000-4000-8000-000000000913",
+    "name": "Done",
+    "type": "completed",
+    "color": "#5e6ad2",
+    "position": 3
+  },
+  {
+    "id": "00000000-0000-4000-8000-000000000914",
+    "name": "Canceled",
+    "type": "canceled",
+    "color": "#95a2b3",
+    "position": 4
+  },
+  {
+    "id": "00000000-0000-4000-8000-000000000915",
+    "name": "Duplicate",
+    "type": "duplicate",
+    "color": "#95a2b3",
+    "position": 5
+  },
+  {
+    "id": "00000000-0000-4000-8000-000000000916",
+    "name": "In Review",
+    "type": "started",
+    "color": "#0f783c",
+    "position": 1002
+  }
+]

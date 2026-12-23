@@ -1,0 +1,35 @@
+[
+  {
+    "id": "repo-demo::/workspace/demo-library",
+    "repoId": "repo-demo",
+    "path": "/workspace/demo-library",
+    "branch": "refs/heads/main",
+    "displayName": "main",
+    "linkedLinearIssue": null,
+    "isArchived": false,
+    "workspaceStatus": "in-progress",
+    "lastActivityAt": 1768219200000
+  },
+  {
+    "id": "repo-demo::/workspace/demo-3-lending-rules",
+    "repoId": "repo-demo",
+    "path": "/workspace/demo-3-lending-rules",
+    "branch": "refs/heads/dev/demo-3-lending-rules",
+    "displayName": "demo-3-lending-rules",
+    "linkedLinearIssue": null,
+    "isArchived": false,
+    "workspaceStatus": "in-progress",
+    "lastActivityAt": 1768219260000
+  },
+  {
+    "id": "repo-demo::/workspace/demo-5-old-attempt",
+    "repoId": "repo-demo",
+    "path": "/workspace/demo-5-old-attempt",
+    "branch": "refs/heads/dev/demo-5-old-attempt",
+    "displayName": "demo-5-old-attempt",
+    "linkedLinearIssue": null,
+    "isArchived": true,
+    "workspaceStatus": "in-progress",
+    "lastActivityAt": 1768219320000
+  }
+]

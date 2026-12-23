@@ -1,0 +1,1112 @@
+{
+  "schemaVersion": 1,
+  "generatedAt": "2026-01-20T08:00:00.000Z",
+  "source": "live",
+  "scope": {
+    "kind": "parent",
+    "workspace": {
+      "id": "00000000-0000-4000-8000-000000000900",
+      "name": "demo-workspace"
+    },
+    "team": {
+      "id": "00000000-0000-4000-8000-000000000901",
+      "key": "DEMO",
+      "name": "Demo Team"
+    },
+    "parent": "DEMO-2",
+    "project": null
+  },
+  "roadmap": {
+    "identifier": "DEMO-2",
+    "id": "00000000-0000-4000-8000-000000000002",
+    "title": "도서관 대출 시스템 v2",
+    "url": "https://linear.app/demo/issue/DEMO-2/library-lending-v2",
+    "state": {
+      "id": "00000000-0000-4000-8000-000000000912",
+      "name": "In Progress",
+      "type": "started",
+      "color": "#f2c94c"
+    },
+    "status": "active",
+    "summary": "도서관 대출 시스템 v2: 규칙 엔진, API, 화면을 단계별로 구축",
+    "repo": "demo-library",
+    "lanes": [
+      "대출 코어",
+      "API 서버",
+      "웹 화면",
+      "검증 및 마무리"
+    ],
+    "meta": {
+      "roadmap": true,
+      "lanes": [
+        "대출 코어",
+        "API 서버",
+        "웹 화면",
+        "검증 및 마무리"
+      ],
+      "repo": "demo-library",
+      "summary": "도서관 대출 시스템 v2: 규칙 엔진, API, 화면을 단계별로 구축"
+    },
+    "description": "## Roadmap Overview\n\n동네 도서관 대출 시스템을 규칙 엔진, API, 화면으로 나눠 다시 만든다.\n\n## Swimlanes\n\n* **대출 코어**\n* **API 서버**\n* **웹 화면**\n* **검증 및 마무리**\n\n```roadmap-meta\nroadmap: true\nlanes: [대출 코어, API 서버, 웹 화면, 검증 및 마무리]\nrepo: demo-library\nsummary: \"도서관 대출 시스템 v2: 규칙 엔진, API, 화면을 단계별로 구축\"\n```\n"
+  },
+  "roadmaps": [],
+  "lanes": [
+    {
+      "name": "대출 코어",
+      "index": 0,
+      "declared": true,
+      "rows": 1,
+      "issues": [
+        "DEMO-3",
+        "DEMO-4"
+      ]
+    },
+    {
+      "name": "API 서버",
+      "index": 1,
+      "declared": true,
+      "rows": 1,
+      "issues": [
+        "DEMO-5"
+      ]
+    },
+    {
+      "name": "웹 화면",
+      "index": 2,
+      "declared": true,
+      "rows": 1,
+      "issues": [
+        "DEMO-6"
+      ]
+    },
+    {
+      "name": "검증 및 마무리",
+      "index": 3,
+      "declared": true,
+      "rows": 1,
+      "issues": [
+        "DEMO-7",
+        "DEMO-8"
+      ]
+    }
+  ],
+  "issues": [
+    {
+      "id": "00000000-0000-4000-8000-000000000003",
+      "identifier": "DEMO-3",
+      "number": 3,
+      "title": "대출 규칙 엔진",
+      "url": "https://linear.app/demo/issue/DEMO-3/lending-rules",
+      "parent": "DEMO-2",
+      "state": {
+        "id": "00000000-0000-4000-8000-000000000912",
+        "name": "In Progress",
+        "type": "started",
+        "color": "#f2c94c"
+      },
+      "status": "active",
+      "priority": 0,
+      "priorityLabel": "none",
+      "estimate": null,
+      "dueDate": null,
+      "assignee": {
+        "id": "00000000-0000-4000-8000-000000000950",
+        "displayName": "Demo Developer",
+        "avatarUrl": null
+      },
+      "labels": [
+        {
+          "id": "00000000-0000-4000-8000-000000000960",
+          "name": "core",
+          "color": "#4ea7fc"
+        }
+      ],
+      "project": null,
+      "branchName": "dev/demo-3-lending-rules",
+      "createdAt": "2026-01-03T09:00:00.000Z",
+      "updatedAt": "2026-01-13T09:00:00.000Z",
+      "lane": "대출 코어",
+      "laneIndex": 0,
+      "code": "H1",
+      "keyLabel": "DEMO-3 · H1",
+      "phase": "spec-review",
+      "badge": "spec 리뷰",
+      "tone": "active",
+      "complexity": "high",
+      "domain": "backend",
+      "tentative": false,
+      "summary": "흩어진 대출/연체 규칙을 순수 함수 엔진 하나로 모은다.",
+      "meta": {
+        "lane": "대출 코어",
+        "code": "H1",
+        "phase": "spec-review",
+        "badge": "spec 리뷰",
+        "complexity": "high",
+        "domain": "backend",
+        "summary": "흩어진 대출/연체 규칙을 순수 함수 엔진 하나로 모은다."
+      },
+      "ac": {
+        "total": 5,
+        "checked": 2,
+        "items": [
+          {
+            "text": "연체 1일마다 연체료가 정해진 만큼 늘어난다",
+            "checked": false
+          },
+          {
+            "text": "예약된 책은 대출을 연장할 수 없다",
+            "checked": true
+          },
+          {
+            "text": "회원 등급마다 대출 한도가 다르다",
+            "checked": true
+          },
+          {
+            "text": "반납일이 휴관일이면 다음 개관일로 미룬다",
+            "checked": false
+          },
+          {
+            "text": "연속 휴관일도 같은 규칙을 따른다",
+            "checked": false
+          }
+        ]
+      },
+      "description": "## 1. Context & Brainstorming\n\n### 1.1 배경\n\n* 대출 규칙이 **세 군데**에 흩어져 있어 연체료 계산이 서로 다르다.\n\n## 2. Spec\n\n규칙은 순수 함수로 두고 날짜는 호출자가 넘긴다. 메타 블록 형식의 예시는 다음과 같다.\n\n````markdown\n```roadmap-meta\nlane: 예시 레인\ncode: X9\nphase: done\n```\n````\n\n```js\n// - [ ] 코드 안의 체크박스는 수용 기준이 아니다\nconst dueDate = addDays(loanedAt, 14);\n```\n\n- [ ] 이 체크박스는 Spec 섹션에 있으므로 세지 않는다\n\n## 3. Acceptance Criteria\n\n**규칙**\n\n- [ ] 연체 1일마다 연체료가 정해진 만큼 늘어난다\n* [x] 예약된 책은 대출을 연장할 수 없다\n- [X] 회원 등급마다 대출 한도가 다르다\n\n**경계**\n\n1. [ ] 반납일이 휴관일이면 다음 개관일로 미룬다\n   - [ ] 연속 휴관일도 같은 규칙을 따른다\n\n```text\n- [ ] 이것도 세지 않는다\n```\n\n## 4. Verification & Delivery\n\n* 검증 결과 및 PR 링크 기록 예정\n\n```roadmap-meta\nlane: 대출 코어\ncode: H1\nphase: spec-review\nbadge: spec 리뷰\ncomplexity: high\ndomain: backend\nsummary: \"흩어진 대출/연체 규칙을 순수 함수 엔진 하나로 모은다.\"\n```\n",
+      "comments": null,
+      "attachments": null,
+      "col": 0,
+      "row": 0,
+      "wave": 1,
+      "deps": {
+        "hard": [],
+        "soft": []
+      },
+      "dependents": {
+        "hard": [
+          "DEMO-4",
+          "DEMO-5",
+          "DEMO-6"
+        ],
+        "soft": []
+      },
+      "related": [],
+      "unmetHardDeps": [],
+      "isReady": false,
+      "isBlocked": false,
+      "inCycle": false,
+      "depsUnknown": false,
+      "inFlight": true,
+      "orcaSession": {
+        "live": true,
+        "matchedBy": [
+          "branch",
+          "task"
+        ],
+        "worktrees": [
+          {
+            "id": "repo-demo::/workspace/demo-3-lending-rules",
+            "path": "/workspace/demo-3-lending-rules",
+            "branch": "dev/demo-3-lending-rules",
+            "displayName": "demo-3-lending-rules",
+            "workspaceStatus": "in-progress",
+            "lastActivityAt": "2026-01-12T12:01:00.000Z",
+            "matchedBy": "branch"
+          }
+        ],
+        "workers": [
+          {
+            "dispatchId": "ctx_demo_1",
+            "taskId": "task_demo_1",
+            "runId": "run_demo_a",
+            "title": "DEMO-3 Stage 3: lending rules",
+            "agent": "claude/claude-opus-5-6",
+            "state": "ready",
+            "outcome": "in_progress",
+            "liveness": "live",
+            "terminalState": "active",
+            "worktreeId": "repo-demo::/workspace/demo-3-lending-rules",
+            "live": true,
+            "matchedBy": "task"
+          },
+          {
+            "dispatchId": "ctx_demo_2",
+            "taskId": "task_demo_2",
+            "runId": "run_demo_a",
+            "title": "DEMO-3 Spec Feedback #2",
+            "agent": null,
+            "state": "succeeded",
+            "outcome": null,
+            "liveness": "live",
+            "terminalState": "reclaimable",
+            "worktreeId": "repo-demo::/workspace/demo-library",
+            "live": false,
+            "matchedBy": "task"
+          },
+          {
+            "dispatchId": "ctx_demo_3",
+            "taskId": "task_demo_3",
+            "runId": "run_demo_a",
+            "title": "DEMO-3 Spec Revision #1",
+            "agent": null,
+            "state": "succeeded",
+            "outcome": null,
+            "liveness": "exited",
+            "terminalState": "released",
+            "worktreeId": "repo-demo::/workspace/demo-library",
+            "live": false,
+            "matchedBy": "task"
+          }
+        ]
+      },
+      "routing": {
+        "brainstorm": {
+          "agent": "claude",
+          "model": "claude-fable-5-2",
+          "effort": "high",
+          "intendedEffort": "high",
+          "effortCapped": false,
+          "ref": "claude/claude-fable-5-2"
+        },
+        "impl": {
+          "agent": "claude",
+          "model": "claude-opus-5-6",
+          "effort": "xhigh",
+          "intendedEffort": "xhigh",
+          "effortCapped": false,
+          "ref": "claude/claude-opus-5-6"
+        },
+        "review": {
+          "agent": "antigravity",
+          "model": "gemini-4-neon",
+          "effort": "high",
+          "intendedEffort": "xhigh",
+          "effortCapped": true,
+          "ref": "antigravity/gemini-4-neon",
+          "recheckEffort": "high"
+        }
+      }
+    },
+    {
+      "id": "00000000-0000-4000-8000-000000000004",
+      "identifier": "DEMO-4",
+      "number": 4,
+      "title": "반납 알림 작업",
+      "url": "https://linear.app/demo/issue/DEMO-4/return-reminders",
+      "parent": "DEMO-2",
+      "state": {
+        "id": "00000000-0000-4000-8000-000000000911",
+        "name": "Todo",
+        "type": "unstarted",
+        "color": "#e2e2e2"
+      },
+      "status": "todo",
+      "priority": 0,
+      "priorityLabel": "none",
+      "estimate": null,
+      "dueDate": null,
+      "assignee": null,
+      "labels": [],
+      "project": null,
+      "branchName": "dev/demo-4-return-reminders",
+      "createdAt": "2026-01-04T09:00:00.000Z",
+      "updatedAt": "2026-01-14T09:00:00.000Z",
+      "lane": "대출 코어",
+      "laneIndex": 0,
+      "code": "H2",
+      "keyLabel": "DEMO-4 · H2",
+      "phase": "backlog",
+      "badge": "대기",
+      "tone": "idle",
+      "complexity": "medium",
+      "domain": "infra",
+      "tentative": false,
+      "summary": "반납 예정일 알림을 보내는 예약 작업을 만든다.",
+      "meta": {
+        "lane": "대출 코어",
+        "code": "H2",
+        "phase": "backlog",
+        "badge": "대기",
+        "complexity": "medium",
+        "domain": "infra",
+        "summary": "반납 예정일 알림을 보내는 예약 작업을 만든다."
+      },
+      "ac": {
+        "total": 1,
+        "checked": 0,
+        "items": [
+          {
+            "text": "(작성 예정)",
+            "checked": false
+          }
+        ]
+      },
+      "description": "## 1. Context & Brainstorming\n\n* DEMO-3(H1) 완료 후 착수 예정\n\n## 2. Spec\n\n* (작성 예정)\n\n## 3. Acceptance Criteria\n\n- [ ] (작성 예정)\n\n## 4. Verification & Delivery\n\n* (검증 예정)\n\n```roadmap-meta\nlane: 대출 코어\ncode: H2\nphase: backlog\nbadge: 대기\ncomplexity: medium\ndomain: infra\nsummary: \"반납 예정일 알림을 보내는 예약 작업을 만든다.\"\n```\n",
+      "comments": null,
+      "attachments": null,
+      "col": 1,
+      "row": 0,
+      "wave": 2,
+      "deps": {
+        "hard": [
+          "DEMO-3"
+        ],
+        "soft": []
+      },
+      "dependents": {
+        "hard": [
+          "DEMO-7"
+        ],
+        "soft": []
+      },
+      "related": [],
+      "unmetHardDeps": [
+        "DEMO-3"
+      ],
+      "isReady": false,
+      "isBlocked": true,
+      "inCycle": false,
+      "depsUnknown": false,
+      "inFlight": false,
+      "orcaSession": null,
+      "routing": {
+        "brainstorm": {
+          "agent": "claude",
+          "model": "claude-opus-5-6",
+          "effort": "high",
+          "intendedEffort": "high",
+          "effortCapped": false,
+          "ref": "claude/claude-opus-5-6"
+        },
+        "impl": {
+          "agent": "claude",
+          "model": "claude-opus-5-6",
+          "effort": "high",
+          "intendedEffort": "high",
+          "effortCapped": false,
+          "ref": "claude/claude-opus-5-6"
+        },
+        "review": {
+          "agent": "antigravity",
+          "model": "gemini-4-neon",
+          "effort": "high",
+          "intendedEffort": "high",
+          "effortCapped": false,
+          "ref": "antigravity/gemini-4-neon",
+          "recheckEffort": "high"
+        }
+      }
+    },
+    {
+      "id": "00000000-0000-4000-8000-000000000005",
+      "identifier": "DEMO-5",
+      "number": 5,
+      "title": "대출 API 서버",
+      "url": "https://linear.app/demo/issue/DEMO-5/lending-api",
+      "parent": "DEMO-2",
+      "state": {
+        "id": "00000000-0000-4000-8000-000000000911",
+        "name": "Todo",
+        "type": "unstarted",
+        "color": "#e2e2e2"
+      },
+      "status": "todo",
+      "priority": 0,
+      "priorityLabel": "none",
+      "estimate": null,
+      "dueDate": null,
+      "assignee": null,
+      "labels": [],
+      "project": null,
+      "branchName": "dev/demo-5-lending-api",
+      "createdAt": "2026-01-05T09:00:00.000Z",
+      "updatedAt": "2026-01-15T09:00:00.000Z",
+      "lane": "API 서버",
+      "laneIndex": 1,
+      "code": "H3",
+      "keyLabel": "DEMO-5 · H3",
+      "phase": "backlog",
+      "badge": "대기",
+      "tone": "idle",
+      "complexity": "medium",
+      "domain": "backend",
+      "tentative": false,
+      "summary": "대출, 반납, 연장 요청을 받는 HTTP API를 만든다.",
+      "meta": {
+        "lane": "API 서버",
+        "code": "H3",
+        "phase": "backlog",
+        "badge": "대기",
+        "complexity": "medium",
+        "domain": "backend",
+        "summary": "대출, 반납, 연장 요청을 받는 HTTP API를 만든다."
+      },
+      "ac": {
+        "total": 1,
+        "checked": 0,
+        "items": [
+          {
+            "text": "(작성 예정)",
+            "checked": false
+          }
+        ]
+      },
+      "description": "## 1. Context & Brainstorming\n\n* DEMO-3(H1) 완료 후 착수 예정\n\n## 2. Spec\n\n* (작성 예정)\n\n## 3. Acceptance Criteria\n\n- [ ] (작성 예정)\n\n## 4. Verification & Delivery\n\n* (검증 예정)\n\n```roadmap-meta\nlane: API 서버\ncode: H3\nphase: backlog\nbadge: 대기\ncomplexity: medium\ndomain: backend\nsummary: \"대출, 반납, 연장 요청을 받는 HTTP API를 만든다.\"\n```\n",
+      "comments": null,
+      "attachments": null,
+      "col": 1,
+      "row": 0,
+      "wave": 2,
+      "deps": {
+        "hard": [
+          "DEMO-3"
+        ],
+        "soft": []
+      },
+      "dependents": {
+        "hard": [
+          "DEMO-7"
+        ],
+        "soft": []
+      },
+      "related": [],
+      "unmetHardDeps": [
+        "DEMO-3"
+      ],
+      "isReady": false,
+      "isBlocked": true,
+      "inCycle": false,
+      "depsUnknown": false,
+      "inFlight": false,
+      "orcaSession": null,
+      "routing": {
+        "brainstorm": {
+          "agent": "claude",
+          "model": "claude-opus-5-6",
+          "effort": "high",
+          "intendedEffort": "high",
+          "effortCapped": false,
+          "ref": "claude/claude-opus-5-6"
+        },
+        "impl": {
+          "agent": "claude",
+          "model": "claude-opus-5-6",
+          "effort": "high",
+          "intendedEffort": "high",
+          "effortCapped": false,
+          "ref": "claude/claude-opus-5-6"
+        },
+        "review": {
+          "agent": "antigravity",
+          "model": "gemini-4-neon",
+          "effort": "high",
+          "intendedEffort": "high",
+          "effortCapped": false,
+          "ref": "antigravity/gemini-4-neon",
+          "recheckEffort": "high"
+        }
+      }
+    },
+    {
+      "id": "00000000-0000-4000-8000-000000000006",
+      "identifier": "DEMO-6",
+      "number": 6,
+      "title": "대출 현황 화면",
+      "url": "https://linear.app/demo/issue/DEMO-6/lending-screen",
+      "parent": "DEMO-2",
+      "state": {
+        "id": "00000000-0000-4000-8000-000000000911",
+        "name": "Todo",
+        "type": "unstarted",
+        "color": "#e2e2e2"
+      },
+      "status": "todo",
+      "priority": 0,
+      "priorityLabel": "none",
+      "estimate": null,
+      "dueDate": null,
+      "assignee": null,
+      "labels": [],
+      "project": null,
+      "branchName": "dev/demo-6-lending-screen",
+      "createdAt": "2026-01-06T09:00:00.000Z",
+      "updatedAt": "2026-01-16T09:00:00.000Z",
+      "lane": "웹 화면",
+      "laneIndex": 2,
+      "code": "H4",
+      "keyLabel": "DEMO-6 · H4",
+      "phase": "backlog",
+      "badge": "대기",
+      "tone": "idle",
+      "complexity": "high",
+      "domain": "frontend",
+      "tentative": false,
+      "summary": "회원이 대출 현황을 보고 연장하는 화면을 만든다.",
+      "meta": {
+        "lane": "웹 화면",
+        "code": "H4",
+        "phase": "backlog",
+        "badge": "대기",
+        "complexity": "high",
+        "domain": "frontend",
+        "summary": "회원이 대출 현황을 보고 연장하는 화면을 만든다."
+      },
+      "ac": {
+        "total": 1,
+        "checked": 0,
+        "items": [
+          {
+            "text": "(작성 예정)",
+            "checked": false
+          }
+        ]
+      },
+      "description": "## 1. Context & Brainstorming\n\n* DEMO-3(H1) 완료 후 착수 예정\n\n## 2. Spec\n\n* (작성 예정)\n\n## 3. Acceptance Criteria\n\n- [ ] (작성 예정)\n\n## 4. Verification & Delivery\n\n* (검증 예정)\n\n```roadmap-meta\nlane: 웹 화면\ncode: H4\nphase: backlog\nbadge: 대기\ncomplexity: high\ndomain: frontend\nsummary: \"회원이 대출 현황을 보고 연장하는 화면을 만든다.\"\n```\n",
+      "comments": null,
+      "attachments": null,
+      "col": 1,
+      "row": 0,
+      "wave": 2,
+      "deps": {
+        "hard": [
+          "DEMO-3"
+        ],
+        "soft": []
+      },
+      "dependents": {
+        "hard": [
+          "DEMO-7"
+        ],
+        "soft": []
+      },
+      "related": [],
+      "unmetHardDeps": [
+        "DEMO-3"
+      ],
+      "isReady": false,
+      "isBlocked": true,
+      "inCycle": false,
+      "depsUnknown": false,
+      "inFlight": false,
+      "orcaSession": {
+        "live": false,
+        "matchedBy": [
+          "task"
+        ],
+        "worktrees": [],
+        "workers": [
+          {
+            "dispatchId": "ctx_demo_4",
+            "taskId": "task_demo_4",
+            "runId": "run_demo_b",
+            "title": "DEMO-6 UI brainstorm",
+            "agent": null,
+            "state": "stopped",
+            "outcome": null,
+            "liveness": "exited",
+            "terminalState": "released",
+            "worktreeId": "repo-demo::/workspace/demo-library",
+            "live": false,
+            "matchedBy": "task"
+          }
+        ]
+      },
+      "routing": {
+        "brainstorm": {
+          "agent": "claude",
+          "model": "claude-fable-5-2",
+          "effort": "high",
+          "intendedEffort": "high",
+          "effortCapped": false,
+          "ref": "claude/claude-fable-5-2"
+        },
+        "impl": {
+          "agent": "claude",
+          "model": "claude-fable-5-2",
+          "effort": "xhigh",
+          "intendedEffort": "xhigh",
+          "effortCapped": false,
+          "ref": "claude/claude-fable-5-2"
+        },
+        "review": {
+          "agent": "antigravity",
+          "model": "gemini-4-neon",
+          "effort": "high",
+          "intendedEffort": "xhigh",
+          "effortCapped": true,
+          "ref": "antigravity/gemini-4-neon",
+          "recheckEffort": "high"
+        }
+      }
+    },
+    {
+      "id": "00000000-0000-4000-8000-000000000007",
+      "identifier": "DEMO-7",
+      "number": 7,
+      "title": "전체 흐름 통합 검증",
+      "url": "https://linear.app/demo/issue/DEMO-7/end-to-end-check",
+      "parent": "DEMO-2",
+      "state": {
+        "id": "00000000-0000-4000-8000-000000000911",
+        "name": "Todo",
+        "type": "unstarted",
+        "color": "#e2e2e2"
+      },
+      "status": "todo",
+      "priority": 0,
+      "priorityLabel": "none",
+      "estimate": null,
+      "dueDate": null,
+      "assignee": null,
+      "labels": [],
+      "project": null,
+      "branchName": "dev/demo-7-end-to-end-check",
+      "createdAt": "2026-01-07T09:00:00.000Z",
+      "updatedAt": "2026-01-17T09:00:00.000Z",
+      "lane": "검증 및 마무리",
+      "laneIndex": 3,
+      "code": "H5",
+      "keyLabel": "DEMO-7 · H5",
+      "phase": "backlog",
+      "badge": "대기",
+      "tone": "idle",
+      "complexity": "medium",
+      "domain": "fullstack",
+      "tentative": false,
+      "summary": "대출부터 반납까지 전체 흐름을 실제 화면으로 확인한다.",
+      "meta": {
+        "lane": "검증 및 마무리",
+        "code": "H5",
+        "phase": "backlog",
+        "complexity": "medium",
+        "domain": "fullstack",
+        "summary": "대출부터 반납까지 전체 흐름을 실제 화면으로 확인한다."
+      },
+      "ac": {
+        "total": 2,
+        "checked": 0,
+        "items": [
+          {
+            "text": "핵심 동작이 테스트로 검증됨",
+            "checked": false
+          },
+          {
+            "text": "엣지 케이스 및 에러 처리 확인",
+            "checked": false
+          }
+        ]
+      },
+      "description": "## 1. Context & Brainstorming\n\n* 배경 및 목표 작성\n\n## 2. Spec\n\n* 설계 및 변경 범위 작성\n\n## 3. Acceptance Criteria\n\n- [ ] 핵심 동작이 테스트로 검증됨\n- [ ] 엣지 케이스 및 에러 처리 확인\n\n## 4. Verification & Delivery\n\n* 검증 결과 및 PR 링크 기록 예정\n\n```roadmap-meta\nlane: 검증 및 마무리\ncode: H5\nphase: backlog\ncomplexity: medium\ndomain: fullstack\nsummary: \"대출부터 반납까지 전체 흐름을 실제 화면으로 확인한다.\"\n```\n",
+      "comments": null,
+      "attachments": null,
+      "col": 2,
+      "row": 0,
+      "wave": 3,
+      "deps": {
+        "hard": [
+          "DEMO-4",
+          "DEMO-5",
+          "DEMO-6"
+        ],
+        "soft": []
+      },
+      "dependents": {
+        "hard": [],
+        "soft": [
+          "DEMO-8"
+        ]
+      },
+      "related": [],
+      "unmetHardDeps": [
+        "DEMO-4",
+        "DEMO-5",
+        "DEMO-6"
+      ],
+      "isReady": false,
+      "isBlocked": true,
+      "inCycle": false,
+      "depsUnknown": false,
+      "inFlight": false,
+      "orcaSession": null,
+      "routing": {
+        "brainstorm": {
+          "agent": "claude",
+          "model": "claude-opus-5-6",
+          "effort": "high",
+          "intendedEffort": "high",
+          "effortCapped": false,
+          "ref": "claude/claude-opus-5-6"
+        },
+        "impl": {
+          "agent": "claude",
+          "model": "claude-opus-5-6",
+          "effort": "high",
+          "intendedEffort": "high",
+          "effortCapped": false,
+          "ref": "claude/claude-opus-5-6"
+        },
+        "review": {
+          "agent": "antigravity",
+          "model": "gemini-4-neon",
+          "effort": "high",
+          "intendedEffort": "high",
+          "effortCapped": false,
+          "ref": "antigravity/gemini-4-neon",
+          "recheckEffort": "high"
+        }
+      }
+    },
+    {
+      "id": "00000000-0000-4000-8000-000000000008",
+      "identifier": "DEMO-8",
+      "number": 8,
+      "title": "도서 추천 실험",
+      "url": "https://linear.app/demo/issue/DEMO-8/recommendations",
+      "parent": "DEMO-2",
+      "state": {
+        "id": "00000000-0000-4000-8000-000000000910",
+        "name": "Backlog",
+        "type": "backlog",
+        "color": "#bec2c8"
+      },
+      "status": "todo",
+      "priority": 0,
+      "priorityLabel": "none",
+      "estimate": null,
+      "dueDate": null,
+      "assignee": null,
+      "labels": [],
+      "project": null,
+      "branchName": "dev/demo-8-recommendations",
+      "createdAt": "2026-01-08T09:00:00.000Z",
+      "updatedAt": "2026-01-18T09:00:00.000Z",
+      "lane": "검증 및 마무리",
+      "laneIndex": 3,
+      "code": "L1",
+      "keyLabel": "제안 · L1",
+      "phase": "proposed",
+      "badge": "잠정",
+      "tone": "tentative",
+      "complexity": "high",
+      "domain": "frontend",
+      "tentative": true,
+      "summary": "대출 기록으로 책을 추천하는 기능을 검토한다.",
+      "meta": {
+        "lane": "검증 및 마무리",
+        "code": "L1",
+        "phase": "proposed",
+        "badge": "잠정",
+        "complexity": "high",
+        "domain": "frontend",
+        "tentative": true,
+        "soft_deps": [
+          "DEMO-7"
+        ],
+        "summary": "대출 기록으로 책을 추천하는 기능을 검토한다."
+      },
+      "ac": {
+        "total": 2,
+        "checked": 0,
+        "items": [
+          {
+            "text": "핵심 동작이 테스트로 검증됨",
+            "checked": false
+          },
+          {
+            "text": "엣지 케이스 및 에러 처리 확인",
+            "checked": false
+          }
+        ]
+      },
+      "description": "## 1. Context & Brainstorming\n\n* 배경 및 목표 작성\n\n## 2. Spec\n\n* 설계 및 변경 범위 작성\n\n## 3. Acceptance Criteria\n\n- [ ] 핵심 동작이 테스트로 검증됨\n- [ ] 엣지 케이스 및 에러 처리 확인\n\n## 4. Verification & Delivery\n\n* 검증 결과 및 PR 링크 기록 예정\n\n```roadmap-meta\nlane: 검증 및 마무리\ncode: L1\nphase: proposed\nbadge: 잠정\ncomplexity: high\ndomain: frontend\ntentative: true\nsoft_deps: [DEMO-7]\nsummary: 대출 기록으로 책을 추천하는 기능을 검토한다.\n```\n",
+      "comments": null,
+      "attachments": null,
+      "col": 3,
+      "row": 0,
+      "wave": null,
+      "deps": {
+        "hard": [],
+        "soft": [
+          "DEMO-7"
+        ]
+      },
+      "dependents": {
+        "hard": [],
+        "soft": []
+      },
+      "related": [],
+      "unmetHardDeps": [],
+      "isReady": false,
+      "isBlocked": false,
+      "inCycle": false,
+      "depsUnknown": false,
+      "inFlight": false,
+      "orcaSession": null,
+      "routing": {
+        "brainstorm": {
+          "agent": "claude",
+          "model": "claude-fable-5-2",
+          "effort": "high",
+          "intendedEffort": "high",
+          "effortCapped": false,
+          "ref": "claude/claude-fable-5-2"
+        },
+        "impl": {
+          "agent": "claude",
+          "model": "claude-fable-5-2",
+          "effort": "xhigh",
+          "intendedEffort": "xhigh",
+          "effortCapped": false,
+          "ref": "claude/claude-fable-5-2"
+        },
+        "review": {
+          "agent": "antigravity",
+          "model": "gemini-4-neon",
+          "effort": "high",
+          "intendedEffort": "xhigh",
+          "effortCapped": true,
+          "ref": "antigravity/gemini-4-neon",
+          "recheckEffort": "high"
+        }
+      }
+    }
+  ],
+  "edges": [
+    {
+      "id": "DEMO-3->DEMO-4:hard",
+      "from": "DEMO-3",
+      "to": "DEMO-4",
+      "kind": "hard",
+      "directed": true,
+      "sources": [
+        "linear"
+      ],
+      "satisfied": false,
+      "broken": false,
+      "tentative": false,
+      "external": false
+    },
+    {
+      "id": "DEMO-3->DEMO-5:hard",
+      "from": "DEMO-3",
+      "to": "DEMO-5",
+      "kind": "hard",
+      "directed": true,
+      "sources": [
+        "linear"
+      ],
+      "satisfied": false,
+      "broken": false,
+      "tentative": false,
+      "external": false
+    },
+    {
+      "id": "DEMO-3->DEMO-6:hard",
+      "from": "DEMO-3",
+      "to": "DEMO-6",
+      "kind": "hard",
+      "directed": true,
+      "sources": [
+        "linear"
+      ],
+      "satisfied": false,
+      "broken": false,
+      "tentative": false,
+      "external": false
+    },
+    {
+      "id": "DEMO-4->DEMO-7:hard",
+      "from": "DEMO-4",
+      "to": "DEMO-7",
+      "kind": "hard",
+      "directed": true,
+      "sources": [
+        "linear"
+      ],
+      "satisfied": false,
+      "broken": false,
+      "tentative": false,
+      "external": false
+    },
+    {
+      "id": "DEMO-5->DEMO-7:hard",
+      "from": "DEMO-5",
+      "to": "DEMO-7",
+      "kind": "hard",
+      "directed": true,
+      "sources": [
+        "linear"
+      ],
+      "satisfied": false,
+      "broken": false,
+      "tentative": false,
+      "external": false
+    },
+    {
+      "id": "DEMO-6->DEMO-7:hard",
+      "from": "DEMO-6",
+      "to": "DEMO-7",
+      "kind": "hard",
+      "directed": true,
+      "sources": [
+        "linear"
+      ],
+      "satisfied": false,
+      "broken": false,
+      "tentative": false,
+      "external": false
+    },
+    {
+      "id": "DEMO-7->DEMO-8:soft",
+      "from": "DEMO-7",
+      "to": "DEMO-8",
+      "kind": "soft",
+      "directed": true,
+      "sources": [
+        "linear",
+        "meta"
+      ],
+      "satisfied": false,
+      "broken": false,
+      "tentative": true,
+      "external": false
+    }
+  ],
+  "externalIssues": [],
+  "dag": {
+    "columns": 4,
+    "tentativeCol": 3,
+    "order": [
+      "DEMO-3",
+      "DEMO-4",
+      "DEMO-5",
+      "DEMO-6",
+      "DEMO-7",
+      "DEMO-8"
+    ],
+    "ready": [],
+    "blocked": [
+      "DEMO-4",
+      "DEMO-5",
+      "DEMO-6",
+      "DEMO-7"
+    ],
+    "active": [
+      "DEMO-3"
+    ],
+    "waves": [
+      {
+        "index": 1,
+        "issues": [
+          "DEMO-3"
+        ]
+      },
+      {
+        "index": 2,
+        "issues": [
+          "DEMO-4",
+          "DEMO-5",
+          "DEMO-6"
+        ]
+      },
+      {
+        "index": 3,
+        "issues": [
+          "DEMO-7"
+        ]
+      }
+    ],
+    "unscheduled": [],
+    "cycles": [],
+    "brokenEdges": []
+  },
+  "stats": {
+    "total": 6,
+    "done": 0,
+    "active": 1,
+    "todo": 5,
+    "canceled": 0,
+    "tentative": 1,
+    "ready": 0,
+    "blocked": 4,
+    "inFlight": 1,
+    "progress": {
+      "done": 0,
+      "total": 5,
+      "percent": 0
+    },
+    "ac": {
+      "total": 12,
+      "checked": 2,
+      "percent": 16
+    },
+    "edges": {
+      "hard": 6,
+      "soft": 1,
+      "broken": 0,
+      "external": 0,
+      "ignored": 0
+    },
+    "cycles": 0,
+    "waves": 3,
+    "columns": 4,
+    "lanes": 4
+  },
+  "states": [
+    {
+      "id": "00000000-0000-4000-8000-000000000910",
+      "name": "Backlog",
+      "type": "backlog",
+      "color": "#bec2c8",
+      "position": 0
+    },
+    {
+      "id": "00000000-0000-4000-8000-000000000911",
+      "name": "Todo",
+      "type": "unstarted",
+      "color": "#e2e2e2",
+      "position": 1
+    },
+    {
+      "id": "00000000-0000-4000-8000-000000000912",
+      "name": "In Progress",
+      "type": "started",
+      "color": "#f2c94c",
+      "position": 2
+    },
+    {
+      "id": "00000000-0000-4000-8000-000000000913",
+      "name": "Done",
+      "type": "completed",
+      "color": "#5e6ad2",
+      "position": 3
+    },
+    {
+      "id": "00000000-0000-4000-8000-000000000914",
+      "name": "Canceled",
+      "type": "canceled",
+      "color": "#95a2b3",
+      "position": 4
+    },
+    {
+      "id": "00000000-0000-4000-8000-000000000915",
+      "name": "Duplicate",
+      "type": "duplicate",
+      "color": "#95a2b3",
+      "position": 5
+    },
+    {
+      "id": "00000000-0000-4000-8000-000000000916",
+      "name": "In Review",
+      "type": "started",
+      "color": "#0f783c",
+      "position": 1002
+    }
+  ],
+  "orca": {
+    "available": true,
+    "worktrees": 2,
+    "workers": 5,
+    "liveWorkers": 1
+  },
+  "warnings": []
+}

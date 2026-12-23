@@ -1,0 +1,60 @@
+{
+  "run_demo_a": [
+    {
+      "dispatchId": "ctx_demo_1",
+      "taskId": "task_demo_1",
+      "state": "ready",
+      "liveness": "live",
+      "terminal": "terminal_demo_1",
+      "terminalState": "active",
+      "workspace": "repo-demo::/workspace/demo-3-lending-rules",
+      "host": "local",
+      "outcome": "in_progress",
+      "agent": "claude/claude-opus-5-6"
+    },
+    {
+      "dispatchId": "ctx_demo_2",
+      "taskId": "task_demo_2",
+      "state": "succeeded",
+      "liveness": "live",
+      "terminal": "terminal_demo_2",
+      "terminalState": "reclaimable",
+      "workspace": "repo-demo::/workspace/demo-library",
+      "host": "local",
+      "autoReleaseAt": "2026-01-12T13:00:00.000Z"
+    },
+    {
+      "dispatchId": "ctx_demo_3",
+      "taskId": "task_demo_3",
+      "state": "succeeded",
+      "liveness": "exited",
+      "terminal": "terminal_demo_3",
+      "terminalState": "released",
+      "workspace": "repo-demo::/workspace/demo-library",
+      "host": "local"
+    }
+  ],
+  "run_demo_b": [
+    {
+      "dispatchId": "ctx_demo_4",
+      "taskId": "task_demo_4",
+      "state": "stopped",
+      "liveness": "exited",
+      "terminal": "terminal_demo_4",
+      "terminalState": "released",
+      "workspace": "repo-demo::/workspace/demo-library",
+      "host": "local"
+    },
+    {
+      "dispatchId": "ctx_demo_5",
+      "taskId": "task_demo_5",
+      "state": "succeeded",
+      "liveness": "exited",
+      "terminal": "terminal_demo_5",
+      "terminalState": "released",
+      "workspace": "repo-demo::/workspace/demo-library",
+      "host": "local",
+      "agent": "antigravity"
+    }
+  ]
+}
