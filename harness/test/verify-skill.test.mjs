@@ -2,11 +2,13 @@
 // script that compares the API, the command line and the page.
 
 import assert from 'node:assert/strict';
-import { spawnSync } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
+import { once } from 'node:events';
 import { cpSync, lstatSync, mkdtempSync, readFileSync, readlinkSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
+import { setTimeout as delay } from 'node:timers/promises';
 
 import { routeEdges } from '../dashboard/public/js/core/edges.mjs';
 import { layoutBoard } from '../dashboard/public/js/core/layout.mjs';
@@ -54,6 +56,50 @@ test('agents that read only .claude/skills find the skill through a relative lin
   assert.ok(lstatSync(link).isSymbolicLink());
   assert.equal(readlinkSync(link), `../../.agents/skills/${NAME}`);
   assert.equal(realpathSync(path.join(link, 'SKILL.md')), realpathSync(path.join(SKILLS, NAME, 'SKILL.md')));
+});
+
+/** The shell block of SKILL.md that contains `text`. */
+const shellBlock = (text) => [...readFileSync(path.join(SKILLS, NAME, 'SKILL.md'), 'utf8').matchAll(/^```sh\n([\s\S]*?)^```$/gm)]
+  .map(([, code]) => code).find((code) => code.includes(text));
+
+/** Sends a signal to a process, or to a group when `pid` is negative. False when there is none. */
+function signal(pid, name) {
+  try {
+    return process.kill(pid, name);
+  } catch {
+    return false;
+  }
+}
+
+async function waitUntilGone(pid) {
+  for (let i = 0; i < 200 && signal(pid, 0); i += 1) await delay(50);
+  assert.equal(signal(pid, 0), false, `process ${pid} is still there`);
+}
+
+/** Runs a script the way some agents run a tool call: everything left in its process group ends with it. */
+async function toolCall(script, env) {
+  const shell = spawn('sh', ['-c', script], {
+    cwd: REPO, env: { ...process.env, ...env }, detached: true, stdio: ['ignore', 'pipe', 'ignore'],
+  });
+  let output = '';
+  shell.stdout.setEncoding('utf8').on('data', (chunk) => { output += chunk; });
+  await once(shell, 'close');
+  signal(-shell.pid, 'SIGTERM');
+  await waitUntilGone(-shell.pid);
+  return output;
+}
+
+test('the preview server of the skill outlives the tool call that starts it', async (t) => {
+  const env = { TMPDIR: tempDir(t) };
+  const run = /^RUN=(.+)$/m.exec(await toolCall(shellBlock('mktemp'), env))[1];
+  await toolCall(`. "${run}/env"\n${shellBlock('ui-preview.mjs').replace('<scenario>', 'rich')}`, env);
+  const [, port, pid] = /^PORT=(\d+) PID=(\d+)$/m.exec(readFileSync(path.join(run, 'env'), 'utf8')).map(Number);
+  t.after(() => signal(pid, 'SIGKILL'));
+
+  const health = await fetch(`http://127.0.0.1:${port}/api/health`).then((response) => response.json());
+  assert.deepEqual([health.pid, health.port], [pid, port]);
+  await toolCall(`. "${run}/env"\nrun kill -TERM "$PID"`, env);
+  await waitUntilGone(pid);
 });
 
 // ---------------------------------------------------------------------------------------------
