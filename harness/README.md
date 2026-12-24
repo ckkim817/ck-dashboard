@@ -254,3 +254,6 @@ A read-only check against a real roadmap is skipped unless you ask for it:
 ```sh
 ROADMAP_LIVE=1 ROADMAP_LIVE_PARENT=<parent issue key> node --test test/live.test.mjs
 ```
+
+The tests do not open a browser. To check the real page, follow the project skill
+[`verify-ck-dashboard`](../.agents/skills/verify-ck-dashboard/SKILL.md).
