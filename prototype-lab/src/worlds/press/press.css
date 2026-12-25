@@ -1,0 +1,19 @@
+.wall {
+  position: absolute;
+  inset: 0;
+  overflow: clip;
+}
+
+.wall > * {
+  position: absolute;
+  left: 0;
+  top: 0;
+  transform-origin: 0 0;
+}
+
+.wall > span {
+  font-size: 200px;
+  line-height: 1;
+  white-space: pre;
+  paint-order: stroke fill;
+}

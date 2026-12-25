@@ -1,0 +1,45 @@
+.dial {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+}
+
+.dial text {
+  font: 100px 'Orbit';
+  text-anchor: middle;
+  fill: currentColor;
+}
+
+.dial .thin {
+  fill: #1c2bc0;
+  stroke: currentColor;
+  stroke-linejoin: round;
+  paint-order: stroke;
+}
+
+/* The whole band of a title can be taken hold of, not only its ink. */
+.dial .grip {
+  fill: none;
+  stroke: transparent;
+  pointer-events: stroke;
+}
+
+.dial .hand circle {
+  stroke: transparent;
+  stroke-width: 20px;
+  pointer-events: all;
+}
+
+.dial.moving .text,
+.dial .hand {
+  will-change: transform;
+}
+
+.pin {
+  position: absolute;
+  width: 0;
+  height: 0;
+  transform-origin: 0 0;
+}

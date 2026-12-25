@@ -1,0 +1,63 @@
+.sun {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+}
+
+.sun > * {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+.sun svg,
+.sun .glow {
+  pointer-events: none;
+}
+
+/* Paint takes the light of the ground it lies on. */
+.sun .shades,
+.sun .paint {
+  mix-blend-mode: multiply;
+}
+
+.sun .paint {
+  pointer-events: none;
+}
+
+.sun p {
+  position: absolute;
+  left: 0;
+  top: 0;
+  margin: 0;
+  font: 700 100px/1 'Gothic A1';
+  letter-spacing: -2px;
+  white-space: pre;
+  transform-origin: 0 0;
+  pointer-events: auto;
+}
+
+/* A title is only its words. The box around them would lie at the corner and take the hand. */
+.sun p[data-key] {
+  font: 400 100px/1 'Black Han Sans';
+  pointer-events: none;
+}
+
+.sun p span {
+  position: absolute;
+  left: 0;
+  top: 0;
+  transform-origin: 0 0;
+  pointer-events: auto;
+}
+
+.sun .grips rect {
+  fill: transparent;
+  pointer-events: all;
+}
+
+.sun .bars rect {
+  stroke: transparent;
+  pointer-events: all;
+}

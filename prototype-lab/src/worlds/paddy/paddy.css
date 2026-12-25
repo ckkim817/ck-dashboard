@@ -1,0 +1,55 @@
+.paddy {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+}
+
+.paddy > *,
+.paddy svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+.paddy svg {
+  overflow: visible;
+  transform-origin: 0 0;
+}
+
+.paddy .water,
+.paddy .bunds,
+.paddy .names,
+.paddy .bunds svg,
+.paddy .names svg {
+  pointer-events: none;
+}
+
+.paddy .gate,
+.paddy .names text {
+  pointer-events: all;
+}
+
+.paddy .grip {
+  fill: none;
+  stroke: transparent;
+  pointer-events: stroke;
+}
+
+.paddy .glow {
+  opacity: 0;
+  stroke-linejoin: round;
+}
+
+.paddy text {
+  font: 100px 'Gowun Dodum';
+  text-anchor: middle;
+  stroke-linejoin: round;
+  paint-order: stroke;
+}
+
+.paddy.moving .lands svg,
+.paddy.moving .bunds svg,
+.paddy.moving .names svg:not(.road) {
+  will-change: transform, opacity;
+}
