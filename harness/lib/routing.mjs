@@ -10,15 +10,15 @@ export const EFFORT_CAPS = { 'antigravity/gemini-4-neon': 'xhigh' };
  */
 export const MODEL_ID_EFFORTS = { 'antigravity/gemini-4-neon': 'xhigh' };
 
-/** Every effort the policy uses, lowest first; nothing runs below `high`. */
-const EFFORTS = ['high', 'xhigh', 'max'];
+/** Every effort the policy uses, lowest first; nothing runs below `medium`. */
+const EFFORTS = ['medium', 'high', 'xhigh', 'max'];
 
 const OPUS = { agent: 'claude', model: 'claude-opus-5-6' };
 const NEON = { agent: 'antigravity', model: 'gemini-4-neon' };
 
 /** The orchestrator only coordinates, so it stays at `high` to save quota. */
 const FIXED = { low: 'high', medium: 'high', high: 'high' };
-const GENERAL = { low: 'high', medium: 'high', high: 'xhigh' };
+const GENERAL = { low: 'medium', medium: 'high', high: 'xhigh' };
 const FRONTEND = { low: 'high', medium: 'xhigh', high: 'max' };
 
 /**
@@ -43,6 +43,8 @@ export function allowedEfforts(ref) {
 }
 
 const capEffort = (ref, effort) => (allowedEfforts(ref).includes(effort) ? effort : allowedEfforts(ref).at(-1));
+
+const lowerEffort = (a, b) => (EFFORTS.indexOf(a) < EFFORTS.indexOf(b) ? a : b);
 
 function route(target, intendedEffort) {
   const ref = refOf(target);
@@ -74,9 +76,10 @@ export function routeModels({ complexity, domain } = {}) {
   const level = Object.hasOwn(GENERAL, given) ? given : 'medium';
   const frontend = String(domain ?? '').trim().toLowerCase() === 'frontend';
   const routeFor = ({ target, efforts }) => route(target, efforts[level]);
+  const review = routeFor(POLICY.review);
   return {
     brainstorm: routeFor(frontend ? POLICY.brainstormFrontend : POLICY.brainstorm),
     impl: routeFor(frontend ? POLICY.implFrontend : POLICY.impl),
-    review: { ...routeFor(POLICY.review), recheckEffort: capEffort(refOf(POLICY.review.target), 'high') },
+    review: { ...review, recheckEffort: lowerEffort(review.effort, 'high') },
   };
 }

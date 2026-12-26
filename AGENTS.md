@@ -9,4 +9,5 @@
 - **스킬 검사**: `harness/skills/`를 고쳤으면 `node harness/bin/skills-ctl.mjs check`도, `.agents/skills/`를 고쳤으면 `node harness/bin/skills-ctl.mjs check --dir .agents/skills`도 통과시킨다.
 - **화면 확인**: 대시보드, API, `roadmap-ctl`을 고쳤으면 `verify-ck-dashboard` 스킬(`.agents/skills/verify-ck-dashboard/SKILL.md`)로 실제 화면을 확인한다.
 - **계약**: Snapshot v1은 frozen contract이고, Orca CLI는 `harness/lib/orca.mjs`에서만 호출한다. 자세한 내용은 `harness/README.md`에 있다.
+- **`low` 제외 파일**: 주석이 아닌 곳을 고치면 `low`로 처리하지 않는다. `harness/lib/dag.mjs`, `harness/lib/mutations.mjs`, `harness/lib/roadmap-meta.mjs`, `harness/dashboard/cache.mjs`, `harness/test/fixtures/snapshot.demo-2.json`.
 - **Public 레포**: 시크릿, 개인 경로, 실제 workspace/team ID, 개인 handle, 실제 이슈 내용을 커밋하지 않는다. fixture와 예시는 합성 데이터(`DEMO-*`)만 쓴다.
