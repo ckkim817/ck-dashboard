@@ -58,6 +58,7 @@ export const STATUS_BY_CODE = {
   linear_not_connected: 503,
   linear_auth_expired: 503,
   linear_off: 503,
+  shutting_down: 503,
   orca_timeout: 504,
   linear_timeout: 504,
 };
@@ -154,8 +155,12 @@ export async function readJson(request) {
 // Responses
 // ---------------------------------------------------------------------------------------------
 
-/** Sends a complete response. Node drops the body of a HEAD response by itself. */
+/**
+ * Sends a complete response, unless the shutdown has already answered while the handler was busy.
+ * Node drops the body of a HEAD response by itself.
+ */
 export function send(response, { status = 200, headers = {}, type = 'application/json; charset=utf-8', body }) {
+  if (response.writableEnded) return;
   response.writeHead(status, {
     ...SECURITY_HEADERS,
     ...(body === undefined ? {} : { 'Content-Type': type, 'Content-Length': Buffer.byteLength(body) }),

@@ -283,6 +283,107 @@ test('a read that began before a write is neither kept nor joined afterwards', a
   assert.deepEqual([cacheOf(last), issueIn(last, 'DEMO-4').summary], ['hit', 'changed']);
 });
 
+/**
+ * Every saveIssue changes Linear at once (`landed`), but answers only when its `gate` opens. That is
+ * how the CLI behaves: it goes on for a while after Linear has the change.
+ */
+async function startSlowWrites(t, { overrides, ...options } = {}) {
+  const saves = [1, 2].map(() => ({ landed: Promise.withResolvers(), gate: Promise.withResolvers() }));
+  const waiting = [...saves];
+  const server = await start(t, {
+    ...options,
+    overrides: {
+      saveIssue: async (args, method) => {
+        const { landed, gate } = waiting.shift();
+        const answer = structuredClone(method(args));
+        landed.resolve();
+        await gate.promise;
+        return answer;
+      },
+      ...overrides,
+    },
+  });
+  t.after(() => { for (const { gate } of saves) gate.resolve(); });
+  const read = async (query = '') => {
+    const response = await server.get(SNAPSHOT + query);
+    return [cacheOf(response), issueIn(response, 'DEMO-4').meta.code];
+  };
+  const patch = (code) => server.request('PATCH', '/api/issues/DEMO-4/meta', { meta: { code } });
+  return { ...server, saves, read, patch };
+}
+
+test('a read during a write is current, even after its client left', async (t) => {
+  const { get, port, read, saves: [save] } = await startSlowWrites(t);
+  await read();
+  await get('/api/overview');
+  assert.deepEqual([(await read())[0], cacheOf(await get('/api/overview'))], ['hit', 'hit']);
+
+  const aborter = new AbortController();
+  const write = fetch(`http://127.0.0.1:${port}/api/issues/DEMO-4/meta`, {
+    method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: '{"meta":{"code":"X1"}}', signal: aborter.signal,
+  });
+  await save.landed.promise;
+  aborter.abort();
+  await assert.rejects(write);
+  assert.deepEqual([await read(), await read()], [['miss', 'X1'], ['miss', 'X1']]);
+  assert.equal(cacheOf(await get('/api/overview')), 'miss');
+});
+
+test('overlapping writes keep the cache off until the last one ends', async (t) => {
+  const { arrivals, patch, read, saves: [first, second] } = await startSlowWrites(t);
+  const queued = arrivals(2);
+  const writes = [patch('X1')];
+  await first.landed.promise;
+  writes.push(patch('X2'));
+  await queued;
+  await delay(20); // until the server has read the body and accepted the second write
+  first.gate.resolve();
+  assert.equal((await writes[0]).status, 200);
+  await second.landed.promise;
+  assert.deepEqual([await read(), await read()], [['miss', 'X2'], ['miss', 'X2']]);
+  second.gate.resolve();
+  assert.equal((await writes[1]).status, 200);
+  assert.deepEqual([await read(), await read()], [['miss', 'X2'], ['hit', 'X2']]);
+});
+
+test('a failed write gives the cache back', async (t) => {
+  const { get, request } = await start(t, { overrides: { saveIssue: () => { throw new FakeOrcaError('linear_write_failed'); } } });
+  assertError(await request('PATCH', '/api/issues/DEMO-4/meta', { meta: { code: 'X1' } }), 502, 'linear_write_failed');
+  assert.deepEqual([cacheOf(await get(SNAPSHOT)), cacheOf(await get(SNAPSHOT))], ['miss', 'hit']);
+});
+
+test('a read during a write joins no read that began before it', async (t) => {
+  const reached = Promise.withResolvers();
+  const gate = Promise.withResolvers();
+  let first = true;
+  const { patch, read, saves: [save] } = await startSlowWrites(t, {
+    overrides: {
+      listIssues: async (args, method) => {
+        const result = structuredClone(method(args));
+        if (first) {
+          first = false;
+          reached.resolve();
+          await gate.promise;
+        }
+        return result;
+      },
+    },
+  });
+  t.after(() => gate.resolve());
+  const old = read();
+  await reached.promise;
+  const write = patch('X1');
+  await save.landed.promise;
+  for (const query of ['', '&refresh=1']) {
+    assert.deepEqual(await Promise.race([read(query), delay(1000, 'joined the old read')]), ['miss', 'X1'], query);
+  }
+  save.gate.resolve();
+  await write;
+  gate.resolve();
+  assert.notEqual((await old)[1], 'X1');
+  assert.deepEqual([await read(), await read()], [['miss', 'X1'], ['hit', 'X1']]);
+});
+
 test('the ETag follows the content, not the time of the read', async (t) => {
   let time = NOW.getTime();
   const { get, demo } = await start(t, { now: () => new Date(time) });
@@ -474,7 +575,8 @@ test('every error code has its status', () => {
     415: ['unsupported_media_type'],
     500: ['internal'],
     502: ['partial_failure', 'meta_verify_failed', 'dep_remove_failed', 'relations_unavailable'],
-    503: ['orca_not_found', 'runtime_unavailable', 'linear_rate_limited', 'linear_not_connected', 'linear_auth_expired', 'linear_off'],
+    503: ['orca_not_found', 'runtime_unavailable', 'linear_rate_limited', 'linear_not_connected', 'linear_auth_expired', 'linear_off',
+      'shutting_down'],
     504: ['orca_timeout', 'linear_timeout'],
   };
   assert.deepEqual(Object.keys(STATUS_BY_CODE).sort(), Object.values(table).flat().sort());

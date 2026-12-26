@@ -6,14 +6,16 @@ import { spawn } from 'node:child_process';
 import { once } from 'node:events';
 import { existsSync, mkdtempSync, rmSync } from 'node:fs';
 import http, { createServer } from 'node:http';
+import net from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
+import { setTimeout as delay } from 'node:timers/promises';
 
 import { DASHBOARD_TIMEOUTS } from '../bin/roadmap-ctl.mjs';
-import { createDashboardServer, parseOptions, shutdown } from '../dashboard/server.mjs';
+import { FLUSH_MS, GRACE_MS, createDashboardServer, parseOptions, shutdown } from '../dashboard/server.mjs';
 import { runCli } from '../test-support/cli.mjs';
-import { createFakeOrca, loadDemo } from '../test-support/demo.mjs';
+import { callsOf, createFakeOrca, loadDemo } from '../test-support/demo.mjs';
 
 const ENTRY = path.join(import.meta.dirname, '..', 'dashboard', 'server.mjs');
 const ENV = { PATH: process.env.PATH, ORCA_CLI_COMMAND: path.join(import.meta.dirname, 'no-such-orca') };
@@ -162,7 +164,7 @@ test('shutdown cuts off what does not finish', async (t) => {
   await shutdown(server, { graceMs: 200 });
   const elapsed = performance.now() - started;
   assert.ok(elapsed >= 190 && elapsed < 1500, `${elapsed} ms`);
-  await assert.rejects(response);
+  assert.equal((await response).status, 503);
 });
 
 test('the default grace period fits into the time roadmap-ctl waits', async (t) => {
@@ -175,6 +177,92 @@ test('the default grace period fits into the time roadmap-ctl waits', async (t) 
   assert.equal(done, false);
   t.mock.timers.tick(1);
   await stopping;
-  await assert.rejects(response);
-  assert.ok(DASHBOARD_TIMEOUTS.stopMs > 4000);
+  assert.equal((await response).status, 503);
+  assert.ok(GRACE_MS + FLUSH_MS < DASHBOARD_TIMEOUTS.stopMs);
+});
+
+test('shutdown answers every waiting request with 503', async (t) => {
+  const reached = Promise.withResolvers();
+  const gate = Promise.withResolvers();
+  const orca = createFakeOrca(loadDemo(), {
+    saveIssue: async (args, method) => { reached.resolve(); await gate.promise; return method(args); },
+    listTeams: async (args, method) => { await gate.promise; return method(args); },
+  });
+  const logs = [];
+  const server = createDashboardServer({ orca, env: {}, log: (line) => logs.push(line) });
+  const port = await listen(server);
+  const agent = new http.Agent({ keepAlive: true });
+  t.after(() => { gate.resolve(); agent.destroy(); server.closeAllConnections(); });
+  const request = async (method, target, body) => {
+    const outgoing = http.request({ host: '127.0.0.1', port, method, path: target, agent, headers: body ? { 'Content-Type': 'application/json' } : {} });
+    outgoing.end(body && JSON.stringify(body));
+    const [response] = await once(outgoing, 'response');
+    const text = await response.setEncoding('utf8').reduce((all, chunk) => all + chunk, '');
+    return { reused: outgoing.reusedSocket, status: response.statusCode, headers: response.headers, text };
+  };
+
+  assert.equal((await request('GET', '/api/health')).status, 200);
+  const running = request('PATCH', '/api/issues/DEMO-4/meta', { meta: { code: 'X1' } });
+  await reached.promise;
+  const others = [
+    request('POST', '/api/issues', { parent: 'DEMO-2', title: 'Queued' }), request('GET', '/api/overview'), request('HEAD', '/api/overview'),
+  ];
+  await delay(100); // until all of them wait
+  await shutdown(server, { graceMs: 50 });
+
+  const answers = await Promise.all([running, ...others]);
+  assert.equal(answers[0].reused, true);
+  for (const { status, headers } of answers) {
+    assert.deepEqual([status, headers.connection, headers['retry-after']], [503, 'close', undefined]);
+    for (const name of ['cache-control', 'x-content-type-options', 'referrer-policy', 'cross-origin-resource-policy', 'content-security-policy']) {
+      assert.ok(headers[name], name);
+    }
+  }
+  const bodies = answers.map(({ text }) => text);
+  assert.equal(bodies.pop(), ''); // HEAD
+  for (const text of bodies) {
+    const { ok, error } = JSON.parse(text);
+    assert.deepEqual([ok, error.code], [false, 'shutting_down']);
+  }
+
+  // The handlers go on. A second answer would be an unhandled rejection, which fails this test.
+  gate.resolve();
+  await delay(100);
+  assert.equal(callsOf(orca, 'saveIssue').length, 1); // the queued write never starts
+  assert.deepEqual(logs.toSorted(), [
+    'GET "/api/overview" 503 shutting_down', 'HEAD "/api/overview" 503 shutting_down',
+    'PATCH "/api/issues/DEMO-4/meta" 503 shutting_down', 'POST "/api/issues" 503 shutting_down',
+  ]);
+});
+
+test('a request that arrives after the grace period is refused', async (t) => {
+  const orca = createFakeOrca(loadDemo());
+  const server = createDashboardServer({ orca, env: {}, log: () => {} });
+  const port = await listen(server);
+  t.after(() => server.closeAllConnections());
+  const connect = async (text) => {
+    const socket = net.connect(port, '127.0.0.1').on('error', () => {});
+    t.after(() => socket.destroy());
+    await once(socket, 'connect');
+    socket.write(text);
+    return socket;
+  };
+  await connect('GET /api/he'); // never goes on, so this connection never becomes idle
+  const late = [
+    await connect(`POST /api/issues HTTP/1.1\r\nHost: 127.0.0.1:${port}\r\n`),
+    await connect(`GET /api/snapshot?parent=DEMO-2 HTTP/1.1\r\nHost: 127.0.0.1:${port}\r\n`),
+  ];
+  const answers = late.map((socket) => socket.setEncoding('utf8').reduce((all, chunk) => all + chunk, ''));
+  await delay(50);
+
+  const started = performance.now();
+  const stopping = shutdown(server, { graceMs: 100 });
+  await delay(200);
+  const body = '{"parent":"DEMO-2","title":"Late"}';
+  late[0].write(`Content-Type: application/json\r\nContent-Length: ${body.length}\r\n\r\n${body}`);
+  late[1].write('\r\n');
+  await stopping;
+  assert.ok(performance.now() - started < 1000);
+  for (const answer of await Promise.all(answers)) assert.match(answer, /^HTTP\/1\.1 503 .*"code":"shutting_down"/s);
+  assert.deepEqual(orca.calls, []); // neither of them was handled
 });
