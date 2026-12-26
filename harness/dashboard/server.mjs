@@ -21,6 +21,10 @@ const HOST = '127.0.0.1';
 const DEFAULT_PORT = 4321;
 const TTL_MS = { snapshot: 30_000, overview: 60_000 };
 
+// A shutdown takes at most both. `roadmap-ctl dashboard stop` kills after DASHBOARD_TIMEOUTS.stopMs, which has to be longer.
+export const GRACE_MS = 4000; // for running requests and writes
+export const FLUSH_MS = 500; // for the 503 of those that did not finish
+
 // ---------------------------------------------------------------------------------------------
 // Input
 // ---------------------------------------------------------------------------------------------
@@ -94,8 +98,11 @@ function scopeOf(query, defaults) {
 // Server
 // ---------------------------------------------------------------------------------------------
 
-/** Per server: a promise that settles once every write accepted so far is done. */
-const writesOf = new WeakMap();
+/**
+ * Per server, for its shutdown. `writes()` settles once every write accepted so far is done.
+ * `refuse()` answers what has no answer yet with 503, and from then on everything that arrives.
+ */
+const controls = new WeakMap();
 
 /** Creates the server without listening. Everything it touches can be replaced. */
 export function createDashboardServer({
@@ -113,19 +120,31 @@ export function createDashboardServer({
   let port = null;
   let demo = null;
   let writes = Promise.resolve();
+  let writing = 0; // writes that were accepted and are not done
+  let stopping = false;
+  const open = new Set(); // responses that are not done
 
   /**
    * Runs writes one at a time: lib/mutations.mjs reads before it writes, so two at once could undo
    * each other or close a dependency cycle. Even a failed write may have changed something in
-   * Linear, so the cache is dropped either way.
+   * Linear, so the cache is dropped either way. A write that was refused while it waited never starts.
    */
   function write(task) {
-    const result = writes.then(task).finally(() => cache.clear());
+    writing += 1;
+    const result = writes.then(() => {
+      if (stopping) throw shuttingDown();
+      return task();
+    }).finally(() => {
+      writing -= 1;
+      cache.clear();
+    });
     writes = result.catch(() => {});
     return result;
   }
 
   async function sendCached({ request, response }, { kind, key, refresh, load }) {
+    // Linear has a change before its write is done. Until then, no older read may be kept or joined.
+    if (writing > 0) cache.clear();
     const { value, outcome } = await cache.read(JSON.stringify([kind, ...key]), {
       ttlMs: ttlMs[kind], refresh, load: async () => toDocument(await load()),
     });
@@ -253,21 +272,39 @@ export function createDashboardServer({
     throw notFound('No such API route');
   }
 
+  /** Answers with an error. The log gets one line per request that was answered with 5xx. */
+  function fail(request, response, cause) {
+    const { status, headers, error, unexpected } = toHttpError(cause);
+    if (status >= 500 && !response.writableEnded) {
+      const target = JSON.stringify(request.url.split('?')[0]);
+      log(`${request.method} ${target} ${status} ${error.code}${unexpected ? `\n${cause?.stack ?? cause}` : ''}`);
+    }
+    send(response, { status, headers, body: JSON.stringify({ ok: false, error }) });
+  }
+
+  function shuttingDown() {
+    const error = new RoadmapError('shutting_down', 'The server stopped before this request was done. A write may still have happened');
+    return Object.assign(error, { headers: { Connection: 'close' } });
+  }
+
+  function refuse() {
+    stopping = true;
+    for (const response of open) if (!response.headersSent) fail(response.req, response, shuttingDown());
+  }
+
   const server = createServer(async (request, response) => {
+    open.add(response);
+    response.once('close', () => open.delete(response));
     try {
+      if (stopping) throw shuttingDown();
       await handle(request, response);
     } catch (cause) {
       if (request.destroyed && cause?.code === 'ECONNRESET') return; // the client left while sending its body
-      const { status, headers, error, unexpected } = toHttpError(cause);
-      if (status >= 500) {
-        const target = JSON.stringify(request.url.split('?')[0]);
-        log(`${request.method} ${target} ${status} ${error.code}${unexpected ? `\n${cause?.stack ?? cause}` : ''}`);
-      }
-      send(response, { status, headers, body: JSON.stringify({ ok: false, error }) });
+      fail(request, response, cause);
     }
   });
   server.on('listening', () => { port = server.address().port; });
-  writesOf.set(server, () => writes);
+  controls.set(server, { writes: () => writes, refuse });
   return server;
 }
 
@@ -277,25 +314,33 @@ export function createDashboardServer({
 
 const shutdowns = new WeakMap();
 
+/** Waits for `promise`, at most `ms`. */
+async function waitFor(promise, ms) {
+  let timer;
+  await Promise.race([promise, new Promise((resolve) => { timer = setTimeout(resolve, ms).unref(); })]);
+  clearTimeout(timer);
+}
+
 async function closeServer(server, graceMs) {
+  const { writes, refuse } = controls.get(server);
   const closed = new Promise((resolve) => { server.close(resolve); });
   // close() ends the connections that are idle now; one that answers later would stay open.
   const sweep = setInterval(() => server.closeIdleConnections(), 50).unref();
-  let timer;
-  const grace = new Promise((resolve) => { timer = setTimeout(resolve, graceMs).unref(); });
   // A write goes on when its client disconnects, so closed connections are not enough.
-  await Promise.race([closed.then(() => writesOf.get(server)?.()), grace]);
-  clearTimeout(timer);
+  await waitFor(closed.then(writes), graceMs);
+  // A browser repeats a request, even a POST, when a connection it reused ends without an answer.
+  refuse();
+  await waitFor(closed, FLUSH_MS);
   clearInterval(sweep);
   server.closeAllConnections();
   await closed;
 }
 
 /**
- * Stops accepting connections and waits for running requests and writes, at most `graceMs`. That is
- * less than `roadmap-ctl dashboard stop` waits before it kills. Repeated calls share one shutdown.
+ * Stops accepting connections and waits for running requests and writes, at most `graceMs`. Requests
+ * without an answer then get 503. Repeated calls share one shutdown.
  */
-export function shutdown(server, { graceMs = 4000 } = {}) {
+export function shutdown(server, { graceMs = GRACE_MS } = {}) {
   if (!shutdowns.has(server)) shutdowns.set(server, closeServer(server, graceMs));
   return shutdowns.get(server);
 }

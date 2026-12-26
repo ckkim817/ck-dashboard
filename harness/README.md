@@ -123,8 +123,9 @@ node harness/dashboard/server.mjs --port 0      # in the foreground, on any free
 ```
 
 The server listens on `127.0.0.1` only. It uses the `ROADMAP_*` scope variables of the environment it was started in. SIGTERM and SIGINT
-end it with exit code 0, after running requests and writes have had up to 4 seconds to finish. `dashboard stop` signals a process only when
-`/api/health` confirms its pid.
+end it with exit code 0, after running requests and writes have had up to 4 seconds to finish. Requests that are still waiting then get 503
+`shutting_down`, because a browser repeats a request by itself, even a `POST`, when a connection it reused ends without an answer.
+`dashboard stop` signals a process only when `/api/health` confirms its pid.
 
 Answers have the same shape as `--json`: `{ "ok": true, "result": … }` or `{ "ok": false, "error": { "code", "message", "data"? } }`.
 Decide by status and `code`; messages may change.
@@ -154,7 +155,8 @@ Decide by status and `code`; messages may change.
 ### Freshness
 
 Snapshots are cached for 30 seconds and overviews for 60. Simultaneous requests for the same data share one read. `refresh=1` reads again.
-Writes run one at a time, and each one empties the cache, so a plain `GET` after a write is always current.
+Writes run one at a time, and each one empties the cache, so a plain `GET` after a write is always current. While a write runs or waits,
+reads use neither the cache nor a shared read and are always a `miss`, because Linear may have the change before the write is answered.
 
 Snapshot and overview answers carry `X-Roadmap-Cache` (`hit`, `miss`, or `join` for a shared read) and `X-Roadmap-Generated-At`. Their `ETag`,
 like the one of the demo, ignores `generatedAt`: send it back as `If-None-Match` and unchanged content is answered with 304. To follow a
@@ -171,10 +173,11 @@ roadmap, poll about once a minute while the page is visible.
 | 413, 415 | `body_too_large`, `unsupported_media_type` |
 | 500 | `internal`; the details are in the log |
 | 502 | `partial_failure`, `meta_verify_failed`, `dep_remove_failed`, `relations_unavailable`, any other Orca or Linear error |
-| 503, 504 | Orca or Linear is not available, limits the rate (`Retry-After`), or does not answer in time |
+| 503, 504 | Orca or Linear is not available, limits the rate (`Retry-After`), or does not answer in time; `shutting_down`: this server ends |
 
 The full table is `STATUS_BY_CODE` in [`dashboard/http.mjs`](dashboard/http.mjs). Never repeat a write automatically: after `partial_failure`
-the issue exists (`data.created`), and only the relations in `data.failed` are missing.
+the issue exists (`data.created`), and only the relations in `data.failed` are missing. After `shutting_down` a write may have happened or
+not, so read first and look for the change before you send it again.
 
 ### Security
 
@@ -255,5 +258,12 @@ A read-only check against a real roadmap is skipped unless you ask for it:
 ROADMAP_LIVE=1 ROADMAP_LIVE_PARENT=<parent issue key> node --test test/live.test.mjs
 ```
 
-The tests do not open a browser. To check the real page, follow the project skill
+So is the one test that needs a browser. It checks that Chromium sends a `POST` only once when the server restarts, and takes only
+`chrome-headless-shell`, which cannot open a window:
+
+```sh
+CHROME_HEADLESS_SHELL=<path of chrome-headless-shell> node --test test/dashboard-chromium.test.mjs
+```
+
+No other test opens a browser. To check the real page, follow the project skill
 [`verify-ck-dashboard`](../.agents/skills/verify-ck-dashboard/SKILL.md).
