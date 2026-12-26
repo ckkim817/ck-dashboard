@@ -37,7 +37,7 @@ You coordinate; Orca workers do the repo work. See `roadmap-ctl --help`.
    orca orchestration worker-start --environment local --spec-file <file> --task-title 'DEMO-3 구현' \
      --worktree new-child --repo name:<repo> --name demo-3-login <startFlags>
    ```
-7. **Five stages.** No owner approval between them.
+7. **Five stages.** No owner approval between them. Complexity `low` skips 1 and 2: use the `low-fast-track` skill.
 
    | Stage | Worker and second skill | Leave when |
    | -- | -- | -- |
@@ -52,13 +52,13 @@ You coordinate; Orca workers do the repo work. See `roadmap-ctl --help`.
    | Role | Model | low | medium | high |
    | -- | -- | -- | -- | -- |
    | Orchestrator | Neon | high | high | high |
-   | Brainstorming and spec | Opus 5.6 | high | high | xhigh |
+   | Brainstorming and spec | Opus 5.6 | medium | high | xhigh |
    | Brainstorming and spec, frontend | Opus 5.6 | high | xhigh | max |
-   | Implementation | Opus 5.6 | high | high | xhigh |
+   | Implementation | Opus 5.6 | medium | high | xhigh |
    | Frontend design and UI | Opus 5.6 | high | xhigh | max |
-   | Feedback and optimization | Neon | high | high | xhigh |
+   | Feedback and optimization | Neon | medium | high | xhigh |
 
-   `worker-start` refuses `--effort xhigh` for Neon. Append `-xhigh` to the model ID and leave out `--effort`; the receipt must show Neon with effort `xhigh`. For `high`, pass `--model` and `--effort`.
+   `worker-start` refuses `--effort xhigh` for Neon. Append `-xhigh` to the model ID and leave out `--effort`; the receipt must show Neon with effort `xhigh`. Otherwise pass `--model` and `--effort`.
 
    Your own effort stays `high`, also while a high complexity issue is active.
 8. **Loops.** One reviewer who did not write the work. Findings go to the worker who did, the fix back to the same reviewer. Take a suggestion only if it stays inside the AC. After three `fail` verdicts in one loop, ask the owner.

@@ -18,6 +18,7 @@ const read = (file) => readFileSync(path.join(HARNESS, file), 'utf8');
 
 const ORCHESTRATOR_SKILL = read('skills/linear-roadmap-harness/SKILL.md');
 const WORKER_SKILL = read('skills/issue-worker-protocol/SKILL.md');
+const FAST_TRACK = read('skills/low-fast-track/SKILL.md');
 const WORKER_RULES = read('skills/worker-rules/SKILL.md');
 const SOUL = read('bot/SOUL.md');
 const SETUP = read('bot/SETUP.md');
@@ -65,7 +66,7 @@ function unknownCommands(text, usage) {
 
 test('every roadmap-ctl command in the kit exists', async () => {
   const { stdout: usage } = await runCli(['--help']);
-  const texts = { ORCHESTRATOR_SKILL, WORKER_SKILL, SOUL, SETUP };
+  const texts = { ORCHESTRATOR_SKILL, WORKER_SKILL, FAST_TRACK, SOUL, SETUP };
   for (const [name, text] of Object.entries(texts)) {
     assert.ok(roadmapCommands(text).length > 0, name);
     assert.deepEqual(unknownCommands(text, usage), [], name);
@@ -139,8 +140,8 @@ test('the model matrix in the skill and in SOUL.md equals the policy', () => {
 
 test('the skill, SOUL.md and SETUP.md describe how Neon gets xhigh', () => {
   const neon = POLICY.review.target;
-  const flags = Object.fromEntries(['high', 'xhigh'].map((effort) => [effort, workerStartFlags({ ...neon, effort })]));
-  for (const effort of ['high', 'xhigh']) assert.ok(SOUL.includes(`- **Neon 워커 \`${effort}\`**: \`${flags[effort]}\``), effort);
+  const flags = Object.fromEntries(['medium', 'high', 'xhigh'].map((effort) => [effort, workerStartFlags({ ...neon, effort })]));
+  for (const effort of ['medium', 'high', 'xhigh']) assert.ok(SOUL.includes(`- **Neon 워커 \`${effort}\`**: \`${flags[effort]}\``), effort);
   assert.ok(SETUP.includes(`\`${flags.xhigh.replace(`--agent ${neon.agent} `, '')}\``));
   // Skills may not name model ids, so this one explains the suffix.
   assert.match(ORCHESTRATOR_SKILL, /Append `-xhigh` to the model ID and leave out `--effort`/);
@@ -158,6 +159,52 @@ test('the kit keeps the orchestrator itself at high', () => {
   assert.match(ORCHESTRATOR_SKILL, /Your own effort stays `high`/);
   assert.match(SOUL, /\*\*내 effort\*\*: [^\n]*항상 `high`/);
   for (const text of [ORCHESTRATOR_SKILL, SOUL, SETUP]) assert.doesNotMatch(text, /bot (?:set|apply)[^\n]*xhigh/);
+});
+
+// --- fast track -------------------------------------------------------------------------------
+
+const FAST_TRACK_RULES = ['C1', 'C2', 'C3', 'R1', 'R2', 'R3', 'R4', 'R5', 'R6', 'R7'];
+
+/** Conditions and redlines that are not there exactly once, and an upgrade that would leave the old PR open. */
+function fastTrackProblems(text) {
+  const items = [...text.matchAll(/^- \*\*([CR]\d) [^*\n]+\*\*/gm)].map(([, id]) => id);
+  const problems = FAST_TRACK_RULES.filter((id) => items.filter((item) => item === id).length !== 1);
+  if (items.some((id) => !FAST_TRACK_RULES.includes(id))) problems.push('unknown item');
+  const upgrade = /^## Upgrade\n([\s\S]*?)(?=^## )/m.exec(text)?.[1] ?? '';
+  const [close, raise] = ['gh pr close', 'roadmap-ctl meta set'].map((command) => upgrade.indexOf(command));
+  if (close < 0 || raise < close) problems.push('upgrade order');
+  return problems;
+}
+
+test('the fast track keeps its ten rules and closes the PR before it raises the issue', () => {
+  assert.deepEqual(fastTrackProblems(FAST_TRACK), []);
+  for (const id of FAST_TRACK_RULES) {
+    const item = new RegExp(`^- \\*\\*${id} .*\\n`, 'm').exec(FAST_TRACK)[0];
+    assert.deepEqual(fastTrackProblems(broken(FAST_TRACK, item, '')), [id]);
+    assert.deepEqual(fastTrackProblems(broken(FAST_TRACK, item, item + item)), [id]);
+  }
+  const [close] = /^ *gh pr close .*\n/m.exec(FAST_TRACK);
+  const [raise] = /^ *roadmap-ctl meta set .*\n/m.exec(FAST_TRACK);
+  assert.deepEqual(fastTrackProblems(broken(FAST_TRACK, close + raise, raise + close)), ['upgrade order']);
+  assert.deepEqual(fastTrackProblems(broken(FAST_TRACK, close, '')), ['upgrade order']);
+});
+
+test('the orchestrator skill sends low issues to the fast track', () => {
+  assert.match(ORCHESTRATOR_SKILL, /Complexity `low` skips 1 and 2: use the `low-fast-track` skill\./);
+});
+
+/** Paths on the AGENTS.md line about files the fast track never changes. */
+function excludedFiles(text) {
+  const line = text.split('\n').find((candidate) => candidate.startsWith('- **패스트트랙 제외 파일**')) ?? '';
+  return [...line.matchAll(/`([^`]*\/[^`]*)`/g)].map(([, file]) => file);
+}
+
+const missingFiles = (text) => excludedFiles(text).filter((file) => !existsSync(path.join(HARNESS, '..', file)));
+
+test('every file AGENTS.md keeps out of the fast track exists', () => {
+  assert.equal(excludedFiles(AGENTS).length, 5);
+  assert.deepEqual(missingFiles(AGENTS), []);
+  assert.deepEqual(missingFiles(broken(AGENTS, 'harness/lib/dag.mjs', 'harness/lib/gone.mjs')), ['harness/lib/gone.mjs']);
 });
 
 // --- one owner per rule, public repository, size ----------------------------------------------
