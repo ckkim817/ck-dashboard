@@ -1,0 +1,73 @@
+/* The hidden sheet. The browser sets the paragraph here, and the visible words take their places from it. */
+.galley {
+  position: absolute;
+  top: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  visibility: hidden;
+  contain: strict;
+  font: 330 40px/1.36 'Hahmlet Variable';
+  letter-spacing: -.035em;
+  word-break: keep-all;
+}
+
+.galley b {
+  position: static !important;
+  display: inline !important; /* SplitText makes blocks of them, but a particle has to stay with its word */
+  font: inherit;
+  white-space: nowrap;
+}
+
+.galley .big {
+  margin-left: -.05em;
+  line-height: 1.03;
+  letter-spacing: -.06em;
+}
+
+.galley .tail {
+  margin-left: .02em;
+}
+
+/* 할주: two small rows inside one line of the text */
+.galley .note {
+  display: inline-block;
+  font-size: .5em;
+  letter-spacing: -.02em;
+  vertical-align: -.32em;
+  white-space: nowrap;
+}
+
+.galley .note div {
+  height: 1.36em;
+}
+
+.words {
+  position: absolute;
+  inset: 0;
+  overflow: clip;
+}
+
+.words b {
+  position: absolute;
+  z-index: 1;
+  padding: 0 .08em; /* room for ink that reaches over the edge of its letter */
+  margin: 0 -.08em;
+  font-family: 'Hahmlet Variable';
+  white-space: pre;
+  transform-origin: 0 0;
+}
+
+.words .big {
+  z-index: 0;
+}
+
+.words .two {
+  color: transparent;
+  background: linear-gradient(90deg, var(--left) var(--border), var(--right) 0) text;
+}
+
+.words .hollow {
+  -webkit-text-stroke: var(--line) #9cc4ab;
+  paint-order: stroke fill;
+}

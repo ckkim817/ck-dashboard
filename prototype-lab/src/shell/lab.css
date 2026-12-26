@@ -1,0 +1,223 @@
+/* The switcher and the panels, inside the shadow root of #lab. Nothing here belongs to a world. */
+:host {
+  color: var(--ink, #111);
+  font: 400 15px/1.2 "IBM Plex Sans KR";
+}
+
+button {
+  all: unset;
+  cursor: pointer;
+}
+
+button:focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: 2px;
+}
+
+/* One button for each issue, in the order of the dependencies. The focus itself is shown by the world. */
+.reader {
+  position: fixed;
+  left: 0;
+  top: 0;
+  width: 1px;
+  height: 1px;
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  list-style: none;
+}
+
+/* ---- switcher */
+.bar {
+  position: fixed;
+  right: 24px;
+  bottom: 5px;
+  display: flex;
+  align-items: baseline;
+  gap: 18px;
+  opacity: .38;
+  pointer-events: auto;
+  transition: opacity .18s;
+  white-space: nowrap;
+}
+
+.bar.left {
+  right: auto;
+  left: 24px;
+}
+
+.bar.top {
+  top: 5px;
+  bottom: auto;
+}
+
+.bar.near,
+.bar:focus-within {
+  opacity: 1;
+}
+
+.bar[hidden] {
+  display: none;
+}
+
+.bar button {
+  padding: 5px 4px;
+}
+
+.bar button[aria-pressed="true"] {
+  font-weight: 700;
+}
+
+.bar .more {
+  display: none;
+}
+
+.bar.near .more,
+.bar:focus-within .more {
+  display: inline;
+}
+
+/* A line that has to be read stands in for the switcher, until the hand comes for the switcher. */
+.bar .say {
+  display: none;
+  margin: 0;
+  padding: 5px 4px;
+}
+
+.bar.telling:not(.near, :focus-within) {
+  opacity: 1;
+}
+
+.bar.telling:not(.near, :focus-within) > :not(.say) {
+  display: none;
+}
+
+.bar.telling:not(.near, :focus-within) > .say {
+  display: block;
+}
+
+/* ---- panels */
+dialog {
+  box-sizing: border-box;
+  width: min(1180px, calc(100vw - 48px));
+  max-width: none;
+  max-height: calc(100vh - 48px);
+  margin: 24px auto auto 24px;
+  padding: 34px 40px 40px;
+  overflow: auto;
+  border: 0;
+  background: #fff;
+  color: #111;
+  font: 400 17px/1.5 "IBM Plex Sans KR";
+  pointer-events: auto;
+  user-select: text;
+}
+
+dialog::backdrop {
+  background: rgb(0 0 0 / .28);
+}
+
+dialog h2 {
+  margin: 0 0 6px;
+  font-weight: 700;
+  font-size: 30px;
+  line-height: 1.2;
+}
+
+dialog p {
+  margin: 0 0 22px;
+}
+
+dialog ol,
+dialog ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.bans li {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 2px 32px;
+  padding: 11px 0;
+}
+
+.bans s {
+  color: #6b6b6b;
+  text-decoration-thickness: 1px;
+}
+
+.bans strong {
+  font-weight: 700;
+  font-size: 19px;
+  line-height: 1.35;
+}
+
+.bans small {
+  color: #6b6b6b;
+  font-size: 15px;
+}
+
+.bans .broken {
+  color: #b3261e;
+}
+
+.notes section {
+  padding: 8px 0 14px;
+}
+
+.notes h3 {
+  margin: 0 0 4px;
+  font-weight: 700;
+  font-size: 19px;
+}
+
+.notes li {
+  display: grid;
+  grid-template-columns: 220px auto 1fr;
+  gap: 18px;
+  align-items: baseline;
+  padding: 4px 0;
+}
+
+.notes .marks button {
+  padding: 3px 7px;
+  color: #6b6b6b;
+}
+
+.notes .marks button[aria-pressed="true"] {
+  background: #111;
+  color: #fff;
+}
+
+.notes input {
+  box-sizing: border-box;
+  width: 100%;
+  padding: 3px 0;
+  border: 0;
+  border-bottom: 1px solid #8a8a8a;
+  background: none;
+  color: inherit;
+  font: inherit;
+}
+
+.notes input:focus {
+  outline: none;
+  border-bottom: 2px solid #111;
+  padding-bottom: 2px;
+}
+
+.actions {
+  display: flex;
+  gap: 24px;
+  align-items: baseline;
+  margin-top: 18px;
+}
+
+.actions button {
+  padding: 9px 16px;
+  background: #111;
+  color: #fff;
+  font-weight: 700;
+}
