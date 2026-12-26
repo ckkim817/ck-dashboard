@@ -1,4 +1,4 @@
-// The size check of the low-fast-track skill, run against real commits in temporary repositories.
+// The size check of the low-triage skill, run against real commits in temporary repositories.
 
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
@@ -7,7 +7,7 @@ import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
 
-const SCRIPT = path.join(import.meta.dirname, '../skills/low-fast-track/scripts/scope.mjs');
+const SCRIPT = path.join(import.meta.dirname, '../skills/low-triage/scripts/scope.mjs');
 const env = {
   ...Object.fromEntries(Object.entries(process.env).filter(([name]) => !name.startsWith('GIT_'))),
   GIT_CONFIG_GLOBAL: os.devNull,

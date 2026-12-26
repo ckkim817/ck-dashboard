@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Measures the committed change between merge-base(base, head) and head against the size limit of the fast track.
+// Measures the committed change between merge-base(base, head) and head against the size limit of complexity `low`.
 //
 // Exit codes: 0 within the limit, 1 git failure, 2 wrong usage, 3 over the limit or empty.
 import { spawnSync } from 'node:child_process';

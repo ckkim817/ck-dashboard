@@ -37,7 +37,7 @@ You coordinate; Orca workers do the repo work. See `roadmap-ctl --help`.
    orca orchestration worker-start --environment local --spec-file <file> --task-title 'DEMO-3 구현' \
      --worktree new-child --repo name:<repo> --name demo-3-login <startFlags>
    ```
-7. **Five stages.** No owner approval between them. Complexity `low` skips 1 and 2: use the `low-fast-track` skill.
+7. **Five stages**, whatever the complexity. No owner approval between them. Use the `low-triage` skill before you set `low` and in every task of a `low` issue.
 
    | Stage | Worker and second skill | Leave when |
    | -- | -- | -- |

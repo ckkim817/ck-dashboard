@@ -10,7 +10,7 @@ Orca 워커가 함께 쓰는 스킬이다. Claude와 Antigravity가 같은 파�
 | [`author-verify-skill`](author-verify-skill/SKILL.md) | 앱을 실제로 돌려 확인하는 `verify-<app>` 스킬을 만들 때 |
 | [`issue-worker-protocol`](issue-worker-protocol/SKILL.md) | 워커가 Linear 이슈의 스펙을 쓰거나 구현하거나 수정할 때 |
 | [`linear-roadmap-harness`](linear-roadmap-harness/SKILL.md) | Orchestrator가 로드맵을 계획, 배정, 리뷰, 마무리할 때 |
-| [`low-fast-track`](low-fast-track/SKILL.md) | 작은 `low` 이슈를 스펙 단계 없이 판정, 구현, 리뷰할 때 |
+| [`low-triage`](low-triage/SKILL.md) | 이슈를 `low`로 둘지 판정하고, `low` 이슈를 단계마다 다시 확인할 때 |
 
 ## Dispatch 첫 줄
 
