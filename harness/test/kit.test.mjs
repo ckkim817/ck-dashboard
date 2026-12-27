@@ -10,6 +10,7 @@ import test from 'node:test';
 import { defaultBadge } from '../lib/roadmap-meta.mjs';
 import { ORCHESTRATOR, POLICY, workerStartFlags } from '../lib/routing.mjs';
 import { BANNED_PUNCT, GUARDS, checkSkills } from '../lib/skills.mjs';
+import { POOLS } from '../lib/slot-lock.mjs';
 import { runCli } from '../test-support/cli.mjs';
 import { callsOf, createFakeOrca, loadDemo } from '../test-support/demo.mjs';
 
@@ -207,6 +208,44 @@ test('a low issue keeps all five stages and passes the gate', () => {
   assert.deepEqual(stageProblems({ orchestrator: broken(ORCHESTRATOR_SKILL, ', whatever the complexity', '') }), ['orchestrator']);
   assert.deepEqual(stageProblems({ orchestrator: broken(ORCHESTRATOR_SKILL, 'before you set `low` and ', '') }), ['gate']);
   assert.deepEqual(stageProblems({ orchestrator: `${ORCHESTRATOR_SKILL}\nComplexity \`low\` skips 1 and 2.\n` }), ['skips']);
+});
+
+/** Who may merge what: the rule for the orchestrator, its copy in SOUL.md, and the ban for workers. */
+function mergeProblems({ orchestrator = ORCHESTRATOR_SKILL, soul = SOUL, worker = WORKER_RULES } = {}) {
+  const rule = /^13\. \*\*Merge only when the owner says so\.\*\* .*$/m.exec(orchestrator)?.[0] ?? '';
+  const never = soul.split(/^## /m).find((section) => section.startsWith('Never\n')) ?? '';
+  const line = never.split('\n').find((candidate) => candidate.startsWith('- owner가 요청하지 않은 PR을 머지하거나 승인하지 않는다.')) ?? '';
+  const missing = (name, text, needed) => needed.filter((part) => !text.includes(part)).map((part) => `${name}: ${part}`);
+  return [
+    ...missing('skill', rule, ['One approved exception', '`low` issue', 'passed at the current head', 'contains the latest base', 'CI',
+      'pre-merge gate', '`medium` and `high` always wait']),
+    ...missing('soul', line, ['예외는 `complexity: low` PR 하나', '현재 head의 Stage 4 블라인드 코드 리뷰 `pass`', '최신 base를 포함', 'CI 통과', '머지 전 필수 게이트 통과',
+      '`medium`과 `high`는 항상 owner 승인']),
+    ...missing('worker', worker, ['Never merge or approve a PR or turn on auto-merge, not even for `low`.']),
+  ];
+}
+
+test('only the orchestrator merges, and without asking only a low issue that meets every condition', () => {
+  assert.deepEqual(mergeProblems(), []);
+  for (const part of ['One approved exception', 'passed at the current head', 'contains the latest base', 'CI and the ', 'pre-merge gate',
+    '`medium` and `high` always wait']) {
+    assert.equal(mergeProblems({ orchestrator: broken(ORCHESTRATOR_SKILL, part, '') }).length, 1, part);
+  }
+  for (const part of ['현재 head의 ', 'head가 최신 base를 포함, ', 'CI 통과(있을 때), ', '머지 전 필수 게이트 통과', '`medium`과 `high`는 항상 owner 승인을 받는다.']) {
+    assert.equal(mergeProblems({ soul: broken(SOUL, part, '') }).length, 1, part);
+  }
+  assert.equal(mergeProblems({ worker: broken(WORKER_RULES, ', not even for `low`', '') }).length, 1);
+});
+
+/** The slots per pool that rule 5 of the orchestrator names. */
+const slotsIn = (text) => Object.fromEntries([...(/^5\. .*share `slot-lock` \(([^)]*)\)/m.exec(text)?.[1] ?? '').matchAll(/`([a-z]+)` (\d+)/g)]
+  .map(([, pool, slots]) => [pool, Number(slots)]));
+
+test('the orchestrator skill and the README name the slots that slot-lock has', () => {
+  assert.deepEqual(slotsIn(ORCHESTRATOR_SKILL), POOLS);
+  assert.notDeepEqual(slotsIn(broken(ORCHESTRATOR_SKILL, '`cpu` 3', '`cpu` 4')), POOLS);
+  const rows = [...read('README.md').matchAll(/^\| `([a-z]+)` \| (\d+) \|/gm)].map(([, pool, slots]) => [pool, Number(slots)]);
+  assert.deepEqual(Object.fromEntries(rows), POOLS);
 });
 
 /** Paths on the AGENTS.md line about files a `low` issue never changes. */

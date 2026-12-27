@@ -5,7 +5,7 @@ description: "Decide whether an issue may have complexity low, check that again 
 
 # Low triage
 
-Complexity `low` lowers the effort of the workers and nothing else. A `low` issue goes through all five stages like any other, with a written spec, a blind spec review and a blind code review. Lower effort is safe only while the result is already known and a mistake is cheap to undo. The orchestrator, the author, the implementer and each reviewer check this on their own, and each can end it. When you are unsure about one line below, it counts as a hit.
+Complexity `low` lowers the effort of the workers and lets the orchestrator merge without asking, as rule 13 of the `linear-roadmap-harness` skill says. Nothing else changes. A `low` issue goes through all five stages like any other, with a written spec, a blind spec review and a blind code review. Lower effort is safe only while the result is already known and a mistake is cheap to undo. The orchestrator, the author, the implementer and each reviewer check this on their own, and each can end it. When you are unsure about one line below, it counts as a hit.
 
 ## All three conditions
 
@@ -35,7 +35,7 @@ Files that `AGENTS.md` keeps out of `low` are a hit unless only comments change.
 
 ## Author
 
-3. Before you write the spec, read the code, list the files that will change and go through C1 to C3 and R1 to R7. A hit: go to 9. Put the file list and the C3 check in the spec, and this AC first, before the one to three of C1:
+3. Before you write the spec, read the code, list the files that will change and go through C1 to C3 and R1 to R7. A hit: go to 9. Keep the spec near 60 lines; needing more is a sign of `medium`. Put the file list and the C3 check in it, and this AC first, before the one to three of C1:
 
    ```text
    - [ ] 레드라인 0건이고 `scope.mjs`가 exit 0입니다.

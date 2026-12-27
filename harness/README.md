@@ -2,6 +2,7 @@
 
 Reads a roadmap from Linear through the Orca CLI, turns it into a dependency graph, and answers two questions:
 what does the roadmap look like, and which issues can be worked on now. Node 26+, no npm dependencies.
+`roadmap-ctl`, `skills-ctl` and `slot-lock` share one runtime, use only `node:*` APIs, and move to Bun together.
 
 ```text
 lib/roadmap-meta.mjs   issue text <-> metadata, acceptance criteria, phase, badge   (pure)
@@ -11,8 +12,10 @@ lib/orca.mjs           the only module that starts the Orca CLI
 lib/sync.mjs           fetch and assemble Snapshot v1 and the workspace overview
 lib/mutations.mjs      create roadmaps and issues, edit metadata and dependencies
 lib/skills.mjs         check the agent skills and install them for every agent
+lib/slot-lock.mjs      slots that limit how many heavy commands run at once
 bin/roadmap-ctl.mjs    the command line interface
 bin/skills-ctl.mjs     the command line interface for the agent skills
+bin/slot-lock.mjs      the command line interface for the slots
 dashboard/server.mjs   the local HTTP server: process, request checks, routes
 dashboard/http.mjs     request parsing, error mapping, responses, static files
 dashboard/cache.mjs    time to live and single-flight cache
@@ -23,7 +26,7 @@ dashboard/public/      the web page, served as it is
 ## Use
 
 ```sh
-node harness/bin/roadmap-ctl.mjs install        # links roadmap-ctl and skills-ctl in ~/.local/bin to this checkout
+node harness/bin/roadmap-ctl.mjs install        # links roadmap-ctl, skills-ctl and slot-lock in ~/.local/bin to this checkout
 roadmap-ctl status --parent DEMO-1              # lanes, progress, ready issues, waves
 roadmap-ctl ready --parent DEMO-1 --json        # what to dispatch, with model routing
 roadmap-ctl issue create --parent DEMO-1 --title "Add login" --lane API --complexity medium --blocked-by DEMO-2
@@ -50,6 +53,39 @@ With `--json`, stdout is exactly one document: `{ "ok": true, "result": … }` o
 | `ROADMAP_DASHBOARD_PORT` | Dashboard port, default 4321 |
 | `ROADMAP_HARNESS_STATE_DIR` | Dashboard state and log, default `~/.local/state/roadmap-harness` |
 | `ORCA_BOTS_DIR` | Bot folders, default `~/.orca/bots` |
+
+## slot-lock
+
+Heavy commands of parallel workers slow each other down and cause false failures. `slot-lock` runs a command only while it holds a slot of a
+pool that all agents and worktrees of this machine share.
+
+```sh
+slot-lock --pool cpu -- node --test             # waits for a slot, runs the command, exits with its code
+slot-lock --pool browser --wait 60 -- <command> # gives up after 60 seconds; 0 tries once, the default is 600
+```
+
+| Pool | Slots | For |
+| -- | -- | -- |
+| `cpu` | 3 | Commands that use several cores: tests, types, lint, build |
+| `heavy` | 2 | Long browser suites and large searches |
+| `browser` | 1 | A step that needs the browser alone |
+
+| Exit code | Meaning |
+| -- | -- |
+| that of the command | The command ended. `128 + n` when signal `n` ended it or `slot-lock` |
+| 64 | Wrong usage |
+| 70 | `slot-lock` itself failed, for example because it cannot write its folder. The command did not run |
+| 75 | No slot in time. The command did not run: this is neither a pass nor a failure. stderr shows the holders and the load |
+| 126, 127 | The command is not executable, or was not found |
+
+- Only options before the first `--` belong to `slot-lock`. Its own messages go to stderr and end with a code such as `[slot_timeout]`.
+- `SLOT_LOCK_DIR` is the folder of the slots, by default `~/.local/state/slot-lock`. Every process that should share slots needs the same one.
+- The command gets a process group of its own. SIGINT, SIGTERM and SIGHUP are passed on to the group, and SIGKILL follows after 5 seconds (one
+  second less for each `slot-lock` around this one).
+  What the command leaves running in its group is ended too. A command that reads from the terminal does not work.
+- A slot of a killed `slot-lock` is free again as soon as its command has ended as well. The next request cleans it up.
+- `slot-lock` inside the same pool and folder does not take a second slot. It finds out through `SLOT_LOCK_HELD`, which it sets itself.
+- macOS and Linux only, because it asks `ps` which processes are alive.
 
 ## Issue metadata
 
