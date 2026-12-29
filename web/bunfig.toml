@@ -1,0 +1,370 @@
+# Settings of web/. scripts/static.mjs compares every value with rules/settings.json, and tests the rules with rules/samples/.
+# Bun would load web/.env into the scanner too, and one line there could switch the check off.
+env = false
+
+[install]
+exact = true
+ignoreScripts = true
+minimumReleaseAge = "7d"
+linker = "hoisted"
+
+# Bun asks this file before it installs anything (2.7). The own cache keeps out what other projects put into the shared one.
+[install.security]
+scanner = "./scripts/lockfile.mjs"
+
+[install.cache]
+dir = "~/Library/Caches/ck-dashboard-gate/bun"
+
+[lint]
+typeCheck = true
+inlineConfig = false
+maxWarnings = 0
+suppressionsLocation = "rules/no-suppressions.json"
+ignorePatterns = ["/rules/samples/", "/dist/", "/.cache/"]
+
+# Only the rules named below run. A category would add rules that nobody checked for false alarms.
+[lint.categories]
+all = "off"
+
+[lint.rules]
+# These stay on although every category is off (bun 1.5.0). `static.mjs loo` names every rule that runs and is not named here.
+"no-useless-assignment" = "off"
+"no-octal" = "off"
+"no-dupe-args" = "off"
+"no-undef" = "off"
+"react/jsx-uses-react" = "off"
+"bun:test/*" = "off"
+
+"@typescript-eslint/no-explicit-any" = "error"
+"@typescript-eslint/no-non-null-assertion" = "error"
+"@typescript-eslint/no-unsafe-type-assertion" = "error"
+"@typescript-eslint/ban-ts-comment" = ["error", { ts-expect-error = true }]
+"@typescript-eslint/triple-slash-reference" = ["error", { lib = "never", types = "never" }]
+"@typescript-eslint/dot-notation" = "error"
+"@typescript-eslint/no-floating-promises" = ["error", { allowForKnownSafeCalls = [{ from = "package", name = ["test", "describe"], package = "node:test" }] }]
+"@typescript-eslint/no-misused-promises" = ["error", { checksVoidReturn = { attributes = true } }]
+"@typescript-eslint/switch-exhaustiveness-check" = "error"
+"@typescript-eslint/method-signature-style" = "error"
+"@typescript-eslint/no-unsafe-declaration-merging" = "error"
+"@typescript-eslint/no-unsafe-function-type" = "error"
+"@typescript-eslint/no-deprecated" = ["error", { allow = [{ from = "package", package = "react", name = ["FormEvent", "FormEventHandler"] }] }]
+"prefer-rest-params" = "error"
+"@typescript-eslint/no-implied-eval" = "error"
+"no-new-func" = "error"
+"no-eval" = "error"
+"no-script-url" = "error"
+"import/no-cycle" = "error"
+"@typescript-eslint/no-require-imports" = "error"
+"import/no-nodejs-modules" = "error"
+"import/no-extraneous-dependencies" = ["error", { devDependencies = ["check/**", "e2e/**", "scripts/**"] }]
+"import/no-restricted-paths" = ["error", { zones = [
+  { target = "./src/core", from = "./src", except = ["./core"] },
+  { target = "./src/state", from = "./src", except = ["./core", "./state"] },
+  { target = "./src/transport", from = "./src", except = ["./core", "./state", "./transport"] },
+  { target = "./src/ui", from = "./src", except = ["./core", "./state", "./ui"] },
+  { target = "./src/core", from = "./node_modules", except = ["./valibot"] },
+  { target = "./src/state", from = "./node_modules" },
+  { target = "./src/transport", from = "./node_modules" },
+  { target = ["./src/*", "./src/ui"], from = "./node_modules/valibot", message = "Only core/schema.ts parses." },
+  { target = "./src", from = "..", except = ["./web/src", "./web/node_modules"], message = "src uses src and packages only. v1 and harness show what the API does, they are not code to import." } ] }]
+"import/no-default-export" = "error"
+"unicorn/prefer-export-from" = "error"
+"no-restricted-globals" = ["error", "Function", "Reflect", "Proxy"]
+"no-restricted-properties" = ["error",
+  { property = "random", message = "Take the dice as an argument." },
+  { property = "sumPrecise", message = "Node 26 does not have it." },
+  { property = "createElement", message = "React builds the DOM." }, { property = "createElementNS", message = "React builds the DOM." },
+  { property = "replaceChildren", message = "React builds the DOM." }, { property = "insertBefore", message = "React builds the DOM." }, { property = "appendChild", message = "React builds the DOM." },
+  { property = "innerHTML" }, { property = "outerHTML" }, { property = "insertAdjacentHTML" }, { property = "createContextualFragment" }, { property = "parseFromString" }, { property = "createHTMLDocument" },
+  { property = "setHTML" }, { property = "setHTMLUnsafe" }, { property = "parseHTMLUnsafe" }, { property = "srcdoc" }, { property = "cssText", message = "Set one style property at a time." },
+  { property = "createAttribute" }, { property = "createAttributeNS" }, { property = "setAttributeNS" }, { property = "setAttributeNode" }, { property = "setAttributeNodeNS" },
+  { property = "getAttributeNode" }, { property = "getAttributeNodeNS" }, { property = "getNamedItem" }, { property = "getNamedItemNS" }, { property = "setNamedItem" }, { property = "setNamedItemNS" },
+  { property = "~standard", message = "A schema that parses. Only core/schema.ts parses." }, { property = "~run", message = "A schema that parses. Only core/schema.ts parses." },
+  { property = "writeln" }, { property = "execCommand" }, { property = "cookie", message = "State lives in update()." },
+  { object = "navigator", property = "storage", message = "State lives in update()." },
+  { object = "document", property = "write" }, { object = "document", property = "open" }, { object = "document", property = "location", message = "Send an event. main.tsx changes the address." },
+  { property = "ownerDocument", message = "The document under another name." }, { property = "contentDocument", message = "The document under another name." },
+  { property = "defaultView", message = "The window under another name." }, { property = "contentWindow", message = "The window under another name." },
+  { property = "sendBeacon", message = "Send an event. transport does the request." }, { property = "serviceWorker", message = "Send an event. transport does the request." },
+  { property = "defineProperty", message = "Goes around the types and these rules." }, { property = "defineProperties", message = "Goes around the types and these rules." }, { property = "setPrototypeOf", message = "Goes around the types and these rules." },
+  { property = "getOwnPropertyDescriptor", message = "Goes around the types and these rules." }, { property = "getOwnPropertyDescriptors", message = "Goes around the types and these rules." },
+  { property = "hasInstance", message = "Goes around the types and these rules." }, { property = "prototype", message = "Goes around the types and these rules." },
+  { property = "formAction", message = "Handle onSubmit. React runs an action as a transition and empties the form." },
+  { object = "Object", property = "assign", message = "Goes around the types and these rules. Write a spread." }]
+"no-restricted-syntax" = ["error",
+  { selector = "CallExpression[callee.property.name=/^(format|formatToParts)$/][arguments.length=0]", message = "Pass the time. Without one this reads the clock." },
+  { selector = "Identifier[name=/^(Date|Intl|performance)$/]:not(MemberExpression > *, NewExpression > .callee, TSQualifiedName > *, Property > .key, TSPropertySignature > *), MemberExpression[object.name='Date'][property.name!=/^(parse|UTC)$/], MemberExpression[object.name='Intl']:not(NewExpression > .callee, CallExpression > .callee), [callee.object.name='Intl']:not([arguments.0.type='Literal']), NewExpression[callee.name='Date']:not([arguments.length=1][arguments.0.type!='SpreadElement']:matches(CallExpression[callee.property.name=/^format/] > *, MemberExpression[property.name=/^(getTime|getUTC|toISOString|toLocale)/] > *)), [name=/^(timeStamp|timeOrigin|lastModified)$/], [value=/^(timeStamp|timeOrigin|lastModified|requestAnimationFrame)$/], [value.cooked=/^(timeStamp|timeOrigin|lastModified|requestAnimationFrame)$/], MemberExpression[object.name='performance'][property.name=/^(mark|measure)$/]:not(ExpressionStatement > CallExpression > .callee), MemberExpression[object.name='performance'][computed=true], Identifier[name='requestAnimationFrame']:not(CallExpression[arguments.0.params.length=0] > .callee, TSTypeQuery > *), CallExpression[callee.name='requestAnimationFrame'] MemberExpression[object.name='arguments'], ImportSpecifier[imported.name='Profiler']", message = "Take the time and the zone as arguments, the time as a number or a text. A Date is only for format.format(new Date(at)) and new Date(at).getTime(). What performance.mark() returns has the clock in it: write it as a statement. requestAnimationFrame() hands the clock to its function: write requestAnimationFrame(() => ...). So does the Profiler of React: leave it out." },
+  { selector = "CallExpression[callee.property.name=/^toLocale/]:not([arguments.0.type='Literal']), CallExpression[callee.property.name='localeCompare']:not([arguments.1.type='Literal'])", message = "Write the language. Without one this reads that of the computer." },
+  { selector = "MemberExpression[property.name=/^(toLocale|localeCompare)/]:not(CallExpression > .callee), ObjectPattern > Property[key.name=/^(toLocale|localeCompare)/], Literal[value=/^(toLocale|localeCompare)/], TemplateElement[value.cooked=/^(toLocale|localeCompare)/]", message = "Call it on the value, so that the rules see the language." },
+  { selector = "Literal[value=/^(random|sumPrecise|createElement|createElementNS|replaceChildren|insertBefore|appendChild|innerHTML|outerHTML|insertAdjacentHTML|createContextualFragment|parseFromString|createHTMLDocument|setHTML|setHTMLUnsafe|parseHTMLUnsafe|srcdoc|cssText|createAttribute|createAttributeNS|setAttributeNS|setAttributeNode|setAttributeNodeNS|getAttributeNode|getAttributeNodeNS|getNamedItem|getNamedItemNS|setNamedItem|setNamedItemNS|~standard|~run|writeln|execCommand|cookie|ownerDocument|contentDocument|defaultView|contentWindow|sendBeacon|serviceWorker|defineProperty|defineProperties|setPrototypeOf|getOwnPropertyDescriptor|getOwnPropertyDescriptors|hasInstance|prototype|formAction|setAttribute|dangerouslySetInnerHTML)$/i]", message = "Forbidden as a property, so also by name." },
+  { selector = "TemplateElement[value.cooked=/^(random|sumPrecise|createElement|createElementNS|replaceChildren|insertBefore|appendChild|innerHTML|outerHTML|insertAdjacentHTML|createContextualFragment|parseFromString|createHTMLDocument|setHTML|setHTMLUnsafe|parseHTMLUnsafe|srcdoc|cssText|createAttribute|createAttributeNS|setAttributeNS|setAttributeNode|setAttributeNodeNS|getAttributeNode|getAttributeNodeNS|getNamedItem|getNamedItemNS|setNamedItem|setNamedItemNS|~standard|~run|writeln|execCommand|cookie|ownerDocument|contentDocument|defaultView|contentWindow|sendBeacon|serviceWorker|defineProperty|defineProperties|setPrototypeOf|getOwnPropertyDescriptor|getOwnPropertyDescriptors|hasInstance|prototype|formAction|setAttribute|dangerouslySetInnerHTML)$/i]", message = "Forbidden as a property, so also by name." },
+  { selector = "Literal[value=/^[\\0-\\x20]*j\\s*a\\s*v\\s*a\\s*s\\s*c\\s*r\\s*i\\s*p\\s*t\\s*:/i]", message = "A javascript URL is code from text. A browser skips the blanks." },
+  { selector = "TemplateElement[value.cooked=/^[\\0-\\x20]*j\\s*a\\s*v\\s*a\\s*s\\s*c\\s*r\\s*i\\s*p\\s*t\\s*:/i]", message = "A javascript URL is code from text. A browser skips the blanks." },
+  { selector = "Property[key.name=/^(innerHTML|outerHTML|srcdoc|cssText|dangerouslySetInnerHTML)$/i]", message = "HTML and styles from text are forbidden." },
+  { selector = "JSXAttribute[name.name=/^(httpEquiv|http-equiv|ping)$/], Property:is([key.name='httpEquiv'], [key.value='http-equiv'])", message = "It leaves the page or sends a request by itself." },
+  { selector = "MemberExpression[computed=true] > BinaryExpression[operator='+'] > Literal[raw=/^['\"]/]", message = "Name the property." },
+  { selector = "MemberExpression[computed=true][property.type='TemplateLiteral'], Property[computed=true] > TemplateLiteral.key[expressions.length=0]", message = "Name the property." },
+  { selector = "MemberExpression[computed=true][object.name=/^(document|navigator|Math|JSON|Object)$/]", message = "Name the property." },
+  { selector = ":is(TSAsExpression, TSSatisfiesExpression, Property[computed=true], VariableDeclarator[id.typeAnnotation]:not([id.typeAnnotation.typeAnnotation.type='TSStringKeyword'])) > :is(TemplateLiteral.expression, TemplateLiteral.key, TemplateLiteral.init):is([expressions.length>1], [expressions.length=1]:has(> TemplateElement[value.cooked=/./])):not(:has(> TemplateElement[value.cooked=/[^\\w~]/])), Property[computed=true] > BinaryExpression.key:has(Literal[value=/\\w/]):not(:has(Literal[value=/[^\\w~]/]))", message = "These rules cannot read a name in pieces. Write it in one piece, or put a separator such as - between them." },
+  { selector = "Identifier[name=/^(document|navigator|Math|JSON|Object)$/]:not(MemberExpression > *, BinaryExpression > *, UnaryExpression > *, Property > .key, TSPropertySignature > *, VariableDeclarator[id.type='ObjectPattern'] > .init[name!=/^(JSON|Object)$/])", message = "Use it under its own name, so that the rules see it." },
+  { selector = "CallExpression[callee.property.name=/^(setAttribute|attr)$/][arguments.0.type!='Literal']", message = "Write the attribute name out." },
+  { selector = "CallExpression[callee.property.name=/^(setAttribute|attr)$/][arguments.0.value=/^(style|src.*|on.*|http-equiv)$/i]", message = "React sets it, or the CSP drops it without an error." },
+  { selector = ":is(AssignmentExpression, AssignmentPattern, ForOfStatement, ForInStatement)[left.property.name='style'], :is(ArrayPattern, ObjectPattern > Property) > MemberExpression[property.name='style']", message = "Set one style property at a time." },
+  { selector = "JSXOpeningElement[name.name=/^(style|script|iframe|object|embed)$/]", message = "The CSP blocks them: inline styles and scripts, and other pages inside of this one." },
+  { selector = "CallExpression[callee.property.name='html'][arguments.length>0]", message = "HTML from text is forbidden, also through d3." },
+  { selector = "JSXOpeningElement[name.name=/^(base|link|meta)$/]", message = "index.html holds them. React would load a link by itself, and the CSP does not stop a meta element that leaves the page." },
+  { selector = ":is([name.name='form'], Program:has(ImportDeclaration[source.value=/^@base-ui/] > [local.name='Form'], [id.name='Form']:is([init.value='form'], [init.expression.value='form'])) [name.name='Form']) > :is(JSXSpreadAttribute, JSXAttribute[name.name='action']), JSXAttribute[name.name='formAction'], Property[key.name='formAction']", message = "Handle onSubmit, and write the props out. React runs an action as a transition and empties the form." },
+  { selector = "ImportDeclaration[source.value='@base-ui/react/form'][importKind!='type'] > ImportNamespaceSpecifier, ImportDeclaration[source.value=/^@base-ui/][importKind!='type'] > [importKind!='type'][imported.name='Form'][local.name!='Form'], Program:has(ImportDeclaration[source.value=/^@base-ui/] > [local.name='Form']) Identifier[name='Form']:not(ImportSpecifier > *, .key, .property, [type=/^(Function|VariableD)/] > .id, [type=/^TS(Type(Ref|Query|Al)|Qual|InterfaceD)/] > *, TSInterfaceHeritage *)", message = "Import { Form } and write <Form>, so that the rules see its action." },
+  { selector = "JSXAttribute[name.name=/^srcdoc$/i]", message = "HTML from text is forbidden." },
+  { selector = "JSXAttribute[name.name='className'] TemplateLiteral[expressions.length>0]", message = "Choose class names from a table." },
+  { selector = "JSXAttribute[name.name='className'] BinaryExpression[operator='+']", message = "Choose class names from a table." },
+  { selector = "JSXAttribute[name.name='className'] CallExpression[callee.property.name=/^(join|concat)$/]", message = "Choose class names from a table." },
+  { selector = "Identifier[name=/^use(State|Reducer|SyncExternalStore)$/]:not(CallExpression > .callee, ImportSpecifier > *)", message = "Call the hook. As a value it leaves ui/hooks." },
+  { selector = "ImportSpecifier:is([imported.type='Literal'], [imported.name=/^use[A-Z]/][local.name!=/^use[A-Z]/], [imported.name=/^use(State|Reducer|SyncExternalStore)$/][local.name!=/^use(State|Reducer|SyncExternalStore)$/])", message = "Keep the name of the hook, and write a name without quotes, so that the rules see it." },
+  { selector = "MemberExpression[object.property.name='view'][property.name='document']", message = "The document under another name." },
+  { selector = "ImportExpression[source.type!='Literal']", message = "Write the module path as a plain string." },
+  { selector = "ImportExpression[source.value=/^[^.]/]", message = "Import a package by name, in the file that uses it. To load it late, import() a file of ours." },
+  { selector = ":is(ImportDeclaration, ImportExpression)[source.value=/node_modules/]", message = "Import a package by its name." },
+  { selector = "ExportAllDeclaration, ExportNamedDeclaration:has(ExportSpecifier)", message = "Export where it is declared, import from that file. A re-export passes a name across a layer." },
+  { selector = "ExportNamedDeclaration > VariableDeclaration > VariableDeclarator[id.type=/^(ObjectPattern|ArrayPattern)$/]", message = "Export one value under its own name. A pattern passes the names of a package on." },
+  { selector = "ImportDeclaration[source.value='valibot'][importKind!='type'] > :not(Literal, ImportNamespaceSpecifier[local.name='v'], [importKind='type'])", message = "import * as v from 'valibot', so that the rules see it." },
+  { selector = "Program:has(ImportDeclaration[source.value='valibot']) :is(Identifier[name='v']:not(MemberExpression > .object, ImportNamespaceSpecifier > .local, TSQualifiedName > .left), MemberExpression[object.name='v']:not(CallExpression > .callee))", message = "Call v.name(...) here. Valibot does not leave this file." },
+  { selector = "Program:has(ImportDeclaration[source.value='valibot']) MemberExpression[object.name='v']:is([computed=true], [property.name=/^(any|custom|customAsync)$/])", message = "Nobody checks the type that it claims. Write v.unknown(), or v.guard(isIssueKey): there the type comes from the predicate." },
+  { selector = "ImportAttribute, ImportExpression[options]", message = "bun build gives these a meaning of its own: it runs a macro, and it reads code as a text." },
+  { selector = "TSImportType", message = "Use import type." },
+  { selector = "VariableDeclaration[declare=true] > VariableDeclarator:not([id.typeAnnotation.typeAnnotation.operator='unique']), :is(ClassDeclaration, PropertyDefinition, TSEnumDeclaration)[declare=true]", message = "A declared name hides from the rules. Take it as an argument." },
+  { selector = "TSModuleDeclaration", message = "A declared name hides from the rules. Only main.tsx and faults.ts declare the globals that they make." },
+  { selector = ":is(VariableDeclarator, PropertyDefinition)[definite=true]", message = "Give it a value. With ! the checker believes that it has one." },
+  { selector = "TSDeclareFunction, TSEmptyBodyFunctionExpression", message = "No overloads and no declared functions: nobody checks their type." },
+  { selector = ":is(MethodDefinition:not([key.name=/^(getDerivedStateFromError|componentDidCatch)$/]), TSAbstractMethodDefinition, Property[method=true])[value.params.length>0], :is(Property, TSMethodSignature)[kind='set']", message = "Write name: (value) => ..., or a field for a constructor. TypeScript lets a method take a wider type than it says." },
+  { selector = "MethodDefinition[key.name=/^(getDerivedStateFromError|componentDidCatch)$/] > FunctionExpression > .params:not([typeAnnotation.typeAnnotation.type='TSUnknownKeyword'], [typeAnnotation.typeAnnotation.typeName.name=/^Error(Info)?$/])", message = "React passes whatever was thrown. Write (error: unknown), or (error: Error, info: ErrorInfo)." },
+  { selector = ":is(Identifier[name=/(component(Did|Will)|shouldComponent|getDerivedState|getSnapshotBefore|defaultProps)/i], Literal[value=/(component(Did|Will)|shouldComponent|getDerivedState|getSnapshotBefore|defaultProps)/i]):not(MethodDefinition[kind='method'] > .key)", message = "Nobody checks what React puts in. Write it as a method and do not call it. A default stands in the parameters." },
+  { selector = ":is(TSTypeReference[typeName.name='ReactElement'], TSInterfaceHeritage[expression.name='ReactElement'])[typeArguments], ImportSpecifier[imported.name='ReactElement'][local.name!='ReactElement'], TSQualifiedName[right.name='ElementType']", message = "Any JSX fits this type, whatever its props are. Take the values as props." },
+  { selector = "Program:has(ClassDeclaration) :is([type=/^(TS|Class)/][id.name=/^Error(Info)?$/], TSTypeParameter[name.name=/^Error(Info)?$/], ImportSpecifier[local.name=/^Error(Info)?$/]:not(ImportDeclaration[source.value='react'] > [imported.name='ErrorInfo']))", message = "These rules believe this name. Give yours another one." },
+  { selector = ":is(ClassDeclaration, ClassExpression):not(Program:has(ImportDeclaration[source.value='react'] > ImportSpecifier[imported.name='Component'][local.name='Component']) :is(Program > *, ExportNamedDeclaration > *)[superClass.name='Component'])", message = "Write functions and plain objects. Only an error boundary is a class: it extends Component from react." },
+  { selector = "ThisExpression:not(ClassBody ThisExpression)", message = "In a function this is the window or nothing. Take an argument." },
+  { selector = "CallExpression[callee.property.name='catch']:not([arguments.0.type=/Function/]), CallExpression[callee.property.name='then']:is([arguments.0.type='SpreadElement'], [arguments.length>1]:not([arguments.1.type=/Function/]))", message = "Write (error: unknown) => ... here. Nobody checks what a named function expects." },
+  { selector = "MemberExpression[object.name=/^(JSON|Object)$/]:not(CallExpression > .callee)", message = "Its values are any. Call it here, and check what comes back." },
+  { selector = "TSTypePredicate", message = "A type predicate is a cast. Write it in core/ids.ts, or let the compiler infer it." } ]
+"bun/no-cast-to-brand" = ["error", { branded = [{ module = "src/core/ids", type = "IssueKey" }, { module = "src/core/ids", type = "Ticket" }, { module = "src/core/ids", type = "DraftKey" }, { module = "src/core/ids", type = "Seconds" }] }]
+"bun/no-restricted-text" = ["error", { patterns = [
+  { pattern = '[\u2013\u2014\u2015\u00b7\u2022\u2219\u22c5\u2027\u30fb\u318d\uff65]|\\u(2013|2014|2015|00[bB]7|2022|2219|22[cC]5|2027|30[fF][bB]|318[dD]|[fF][fF]65)|\\u\{0*(2013|2014|2015|[bB]7|2022|2219|22[cC]5|2027|30[fF][bB]|318[dD]|[fF][fF]65)\}|\\x[bB]7|&(mdash|ndash|horbar|middot|centerdot|CenterDot|bull|bullet|sdot);|&#([xX]0*(2013|2014|2015|[bB]7|2022|2219|22[cC]5|2027|30[fF][bB]|318[dD]|[fF][fF]65)|0*(8211|8212|8213|183|8226|8729|8901|8231|12539|12685|65381));', message = "Use a comma, a colon or parentheses. A script builds the character with String.fromCodePoint()." },
+  { pattern = '(eslint|oxlint|biome|prettier)-(disable|ignore|enable)|^(/\*)?\s*eslint\s|@ts-(ignore|expect-error|nocheck)|@(public|beta|alias|internal)\b|(v8|c8) ignore', message = "Rules are not switched off.", in = ["comments"] },
+  { pattern = '[\u00a0\u00ad\u061c\u115f\u1160\u180e\u2000-\u200f\u202a-\u202f\u205f-\u2069\u3000\u3164\ufeff\uffa0]', message = "Write an invisible character as an escape." },
+  { pattern = '(했|됐|었|았|였|한|된|는|있|없|(?<!(^|[^가-힣])[사라])이|하)다[.!]?\s*$', message = "Texts for people end in ~습니다 or ~세요.", in = ["strings", "templates", "jsxText"] } ] }]
+"react/no-danger" = ["error", { customComponentNames = ["*"] }]
+"react/button-has-type" = "error"
+"react/jsx-no-target-blank" = "error"
+"react/set-state-in-effect" = "error"
+"react/iframe-missing-sandbox" = "error"
+"react-hooks/exhaustive-deps" = "error"
+"react-hooks/rules-of-hooks" = "error"
+"react-hooks/refs" = "error"
+"react-hooks/immutability" = "error"
+"jsx-a11y/no-autofocus" = "error"
+"jsx-a11y/no-static-element-interactions" = "error"
+"jsx-a11y/click-events-have-key-events" = "error"
+"jsx-a11y/alt-text" = "error"
+"jsx-a11y/anchor-is-valid" = "error"
+
+# An override replaces the whole option list of a rule. It never adds to it. scripts/static.mjs knows what each list may leave out.
+[[lint.overrides]]
+files = ["**/*.{ts,tsx}"]
+rules = { "@typescript-eslint/no-unsafe-argument" = "error", "@typescript-eslint/no-unsafe-assignment" = "error", "@typescript-eslint/no-unsafe-call" = "error", "@typescript-eslint/no-unsafe-member-access" = "error", "@typescript-eslint/no-unsafe-return" = "error", "@typescript-eslint/use-unknown-in-catch-callback-variable" = "error" }
+
+# tsc does not read these files. In a .ts file it knows the names of types too, and no-undef does not.
+[[lint.overrides]]
+files = ["**/*.mjs"]
+rules = { "no-undef" = "error" }
+
+[[lint.overrides]]
+files = ["check/**", "e2e/**", "scripts/**"]
+[lint.overrides.rules]
+"import/no-nodejs-modules" = "off"
+"@typescript-eslint/no-deprecated" = "off"
+"no-restricted-globals" = ["error", "Function"]
+"no-restricted-syntax" = ["error", { selector = "TSTypePredicate", message = "A type predicate is a cast. Write it in core/ids.ts, or let the compiler infer it." }]
+"no-restricted-properties" = ["error", { property = "random", message = "Take the dice as an argument." }, { property = "sumPrecise", message = "Node 26 does not have it." }]
+"bun/no-restricted-text" = ["error", { patterns = [
+  { pattern = '[\u2013\u2014\u2015\u00b7\u2022\u2219\u22c5\u2027\u30fb\u318d\uff65]|\\u(2013|2014|2015|00[bB]7|2022|2219|22[cC]5|2027|30[fF][bB]|318[dD]|[fF][fF]65)|\\u\{0*(2013|2014|2015|[bB]7|2022|2219|22[cC]5|2027|30[fF][bB]|318[dD]|[fF][fF]65)\}|\\x[bB]7|&(mdash|ndash|horbar|middot|centerdot|CenterDot|bull|bullet|sdot);|&#([xX]0*(2013|2014|2015|[bB]7|2022|2219|22[cC]5|2027|30[fF][bB]|318[dD]|[fF][fF]65)|0*(8211|8212|8213|183|8226|8729|8901|8231|12539|12685|65381));', message = "Use a comma, a colon or parentheses. A script builds the character with String.fromCodePoint()." },
+  { pattern = '(eslint|oxlint|biome|prettier)-(disable|ignore|enable)|^(/\*)?\s*eslint\s|@ts-(ignore|expect-error|nocheck)|@(public|beta|alias|internal)\b|(v8|c8) ignore', message = "Rules are not switched off.", in = ["comments"] },
+  { pattern = '[\u00a0\u00ad\u061c\u115f\u1160\u180e\u2000-\u200f\u202a-\u202f\u205f-\u2069\u3000\u3164\ufeff\uffa0]', message = "Write an invisible character as an escape." } ] }]
+
+[[lint.overrides]]
+files = ["src/ui/**"]
+[lint.overrides.rules]
+"no-restricted-globals" = ["error", "window", "globalThis", "self", "top", "parent", "frames", "opener", "open", "Window", "fetch", "XMLHttpRequest", "WebSocket", "WebTransport", "EventSource", "Image", "Audio", "Worker", "SharedWorker", "BroadcastChannel", "RTCPeerConnection", "FontFace", "Option", "XSLTProcessor", "WebAssembly", "crypto", "Document", "HTMLDocument", "clientInformation", "documentPictureInPicture", "localStorage", "sessionStorage", "indexedDB", "caches", "cookieStore", "history", "location", "navigation", "setInterval", "Function", "Reflect", "Proxy", "PerformanceObserver", "PerformanceMark", "AudioContext", "OfflineAudioContext", "MediaRecorder", "Date", "Intl"]
+"no-restricted-imports" = ["error", { patterns = [{ regex = "^react(-dom)?/", message = "Write JSX. main.tsx mounts the page." }], paths = [
+  { name = "react", importNames = ["useState", "useReducer", "createContext", "useSyncExternalStore", "Component", "PureComponent"], message = "State lives in update(). Hooks with state only in ui/hooks." },
+  { name = "@base-ui/react/select", message = "A closed Select takes a typed letter for a choice. Wrap it in one file that takes only the reason item-press." }, { name = "@base-ui/react", importNames = ["Select"], message = "A closed Select takes a typed letter for a choice. Wrap it in one file that takes only the reason item-press." },
+  { name = "react", importNames = ["useOptimistic", "useActionState", "startTransition", "useTransition", "useDeferredValue"], message = "The page shows only what the server said." }, { name = "react-dom", allowImportNames = ["createPortal", "flushSync"], message = "The page shows only what the server said, and React loads nothing by itself." },
+  { name = "react", importNames = ["default", "createElement", "cloneElement"], message = "Import by name and write JSX, so that the rules see it." },
+  { name = "react", importNames = ["isValidElement", "ComponentState", "ElementType"], message = "Nobody checks the type that it claims. Take the value as a prop." } ] }]
+
+[[lint.overrides]]
+files = ["src/ui/hooks/**"]
+[lint.overrides.rules]
+"no-restricted-imports" = ["error", { patterns = [{ regex = "^react(-dom)?/", message = "Write JSX. main.tsx mounts the page." }], paths = [
+  { name = "@base-ui/react/select", message = "A closed Select takes a typed letter for a choice. Wrap it in one file that takes only the reason item-press." }, { name = "@base-ui/react", importNames = ["Select"], message = "A closed Select takes a typed letter for a choice. Wrap it in one file that takes only the reason item-press." },
+  { name = "react", importNames = ["useOptimistic", "useActionState", "startTransition", "useTransition", "useDeferredValue"], message = "The page shows only what the server said." }, { name = "react-dom", allowImportNames = ["createPortal", "flushSync"], message = "The page shows only what the server said, and React loads nothing by itself." },
+  { name = "react", importNames = ["default", "createElement", "cloneElement"], message = "Import by name and write JSX, so that the rules see it." },
+  { name = "react", importNames = ["isValidElement", "ComponentState", "ElementType"], message = "Nobody checks the type that it claims. Take the value as a prop." } ] }]
+
+# The only file that makes text of a time. The time and the zone come in as arguments (see rules/library-ui.d.ts).
+[[lint.overrides]]
+files = ["src/ui/time.ts"]
+[lint.overrides.rules]
+"no-restricted-globals" = ["error", "window", "globalThis", "self", "top", "parent", "frames", "opener", "open", "Window", "fetch", "XMLHttpRequest", "WebSocket", "WebTransport", "EventSource", "Image", "Audio", "Worker", "SharedWorker", "BroadcastChannel", "RTCPeerConnection", "FontFace", "Option", "XSLTProcessor", "WebAssembly", "crypto", "Document", "HTMLDocument", "clientInformation", "documentPictureInPicture", "localStorage", "sessionStorage", "indexedDB", "caches", "cookieStore", "history", "location", "navigation", "setInterval", "Function", "Reflect", "Proxy", "PerformanceObserver", "PerformanceMark", "AudioContext", "OfflineAudioContext", "MediaRecorder"]
+
+# Pick, the only wrapper of Select, in either of these two files. It takes only the reason item-press.
+[[lint.overrides]]
+files = ["src/ui/Pick.tsx", "src/ui/inspector/fields.tsx"]
+[lint.overrides.rules]
+"no-restricted-imports" = ["error", { patterns = [{ regex = "^react(-dom)?/", message = "Write JSX. main.tsx mounts the page." }], paths = [
+  { name = "react", importNames = ["useState", "useReducer", "createContext", "useSyncExternalStore", "Component", "PureComponent"], message = "State lives in update(). Hooks with state only in ui/hooks." },
+  { name = "react", importNames = ["useOptimistic", "useActionState", "startTransition", "useTransition", "useDeferredValue"], message = "The page shows only what the server said." }, { name = "react-dom", allowImportNames = ["createPortal", "flushSync"], message = "The page shows only what the server said, and React loads nothing by itself." },
+  { name = "react", importNames = ["default", "createElement", "cloneElement"], message = "Import by name and write JSX, so that the rules see it." },
+  { name = "react", importNames = ["isValidElement", "ComponentState", "ElementType"], message = "Nobody checks the type that it claims. Take the value as a prop." } ] }]
+
+[[lint.overrides]]
+files = ["src/core/**", "src/state/**", "src/transport/**"]
+[lint.overrides.rules]
+"no-restricted-imports" = ["error", { patterns = [{ regex = "^[^.]", message = "core, state and transport import nothing from npm." }] }]
+"no-restricted-globals" = ["error", "document", "window", "globalThis", "self", "Date", "Intl", "fetch", "setTimeout", "setInterval", "localStorage", "performance", "crypto", "Atomics", "Function", "Reflect", "Proxy"]
+
+[[lint.overrides]]
+files = ["src/core/schema.ts"]
+[lint.overrides.rules]
+"no-restricted-imports" = ["error", { patterns = [{ regex = "^(?!valibot$)[^.]", message = "Only valibot." }] }]
+
+[[lint.overrides]]
+files = ["src/core/ids.ts"]
+[lint.overrides.rules]
+"@typescript-eslint/no-unsafe-type-assertion" = "off"
+"no-restricted-syntax" = ["error",
+  { selector = "CallExpression[callee.property.name=/^(format|formatToParts)$/][arguments.length=0]", message = "Pass the time. Without one this reads the clock." },
+  { selector = "Identifier[name=/^(Date|Intl|performance)$/]:not(MemberExpression > *, NewExpression > .callee, TSQualifiedName > *, Property > .key, TSPropertySignature > *), MemberExpression[object.name='Date'][property.name!=/^(parse|UTC)$/], MemberExpression[object.name='Intl']:not(NewExpression > .callee, CallExpression > .callee), [callee.object.name='Intl']:not([arguments.0.type='Literal']), NewExpression[callee.name='Date']:not([arguments.length=1][arguments.0.type!='SpreadElement']:matches(CallExpression[callee.property.name=/^format/] > *, MemberExpression[property.name=/^(getTime|getUTC|toISOString|toLocale)/] > *)), [name=/^(timeStamp|timeOrigin|lastModified)$/], [value=/^(timeStamp|timeOrigin|lastModified|requestAnimationFrame)$/], [value.cooked=/^(timeStamp|timeOrigin|lastModified|requestAnimationFrame)$/], MemberExpression[object.name='performance'][property.name=/^(mark|measure)$/]:not(ExpressionStatement > CallExpression > .callee), MemberExpression[object.name='performance'][computed=true], Identifier[name='requestAnimationFrame']:not(CallExpression[arguments.0.params.length=0] > .callee, TSTypeQuery > *), CallExpression[callee.name='requestAnimationFrame'] MemberExpression[object.name='arguments'], ImportSpecifier[imported.name='Profiler']", message = "Take the time and the zone as arguments, the time as a number or a text. A Date is only for format.format(new Date(at)) and new Date(at).getTime(). What performance.mark() returns has the clock in it: write it as a statement. requestAnimationFrame() hands the clock to its function: write requestAnimationFrame(() => ...). So does the Profiler of React: leave it out." },
+  { selector = "CallExpression[callee.property.name=/^toLocale/]:not([arguments.0.type='Literal']), CallExpression[callee.property.name='localeCompare']:not([arguments.1.type='Literal'])", message = "Write the language. Without one this reads that of the computer." },
+  { selector = "MemberExpression[property.name=/^(toLocale|localeCompare)/]:not(CallExpression > .callee), ObjectPattern > Property[key.name=/^(toLocale|localeCompare)/], Literal[value=/^(toLocale|localeCompare)/], TemplateElement[value.cooked=/^(toLocale|localeCompare)/]", message = "Call it on the value, so that the rules see the language." },
+  { selector = "Literal[value=/^(random|sumPrecise|createElement|createElementNS|replaceChildren|insertBefore|appendChild|innerHTML|outerHTML|insertAdjacentHTML|createContextualFragment|parseFromString|createHTMLDocument|setHTML|setHTMLUnsafe|parseHTMLUnsafe|srcdoc|cssText|createAttribute|createAttributeNS|setAttributeNS|setAttributeNode|setAttributeNodeNS|getAttributeNode|getAttributeNodeNS|getNamedItem|getNamedItemNS|setNamedItem|setNamedItemNS|~standard|~run|writeln|execCommand|cookie|ownerDocument|contentDocument|defaultView|contentWindow|sendBeacon|serviceWorker|defineProperty|defineProperties|setPrototypeOf|getOwnPropertyDescriptor|getOwnPropertyDescriptors|hasInstance|prototype|formAction|setAttribute|dangerouslySetInnerHTML)$/i]", message = "Forbidden as a property, so also by name." },
+  { selector = "TemplateElement[value.cooked=/^(random|sumPrecise|createElement|createElementNS|replaceChildren|insertBefore|appendChild|innerHTML|outerHTML|insertAdjacentHTML|createContextualFragment|parseFromString|createHTMLDocument|setHTML|setHTMLUnsafe|parseHTMLUnsafe|srcdoc|cssText|createAttribute|createAttributeNS|setAttributeNS|setAttributeNode|setAttributeNodeNS|getAttributeNode|getAttributeNodeNS|getNamedItem|getNamedItemNS|setNamedItem|setNamedItemNS|~standard|~run|writeln|execCommand|cookie|ownerDocument|contentDocument|defaultView|contentWindow|sendBeacon|serviceWorker|defineProperty|defineProperties|setPrototypeOf|getOwnPropertyDescriptor|getOwnPropertyDescriptors|hasInstance|prototype|formAction|setAttribute|dangerouslySetInnerHTML)$/i]", message = "Forbidden as a property, so also by name." },
+  { selector = "Literal[value=/^[\\0-\\x20]*j\\s*a\\s*v\\s*a\\s*s\\s*c\\s*r\\s*i\\s*p\\s*t\\s*:/i]", message = "A javascript URL is code from text. A browser skips the blanks." },
+  { selector = "TemplateElement[value.cooked=/^[\\0-\\x20]*j\\s*a\\s*v\\s*a\\s*s\\s*c\\s*r\\s*i\\s*p\\s*t\\s*:/i]", message = "A javascript URL is code from text. A browser skips the blanks." },
+  { selector = "Property[key.name=/^(innerHTML|outerHTML|srcdoc|cssText|dangerouslySetInnerHTML)$/i]", message = "HTML and styles from text are forbidden." },
+  { selector = "JSXAttribute[name.name=/^(httpEquiv|http-equiv|ping)$/], Property:is([key.name='httpEquiv'], [key.value='http-equiv'])", message = "It leaves the page or sends a request by itself." },
+  { selector = "MemberExpression[computed=true] > BinaryExpression[operator='+'] > Literal[raw=/^['\"]/]", message = "Name the property." },
+  { selector = "MemberExpression[computed=true][property.type='TemplateLiteral'], Property[computed=true] > TemplateLiteral.key[expressions.length=0]", message = "Name the property." },
+  { selector = "MemberExpression[computed=true][object.name=/^(document|navigator|Math|JSON|Object)$/]", message = "Name the property." },
+  { selector = ":is(TSAsExpression, TSSatisfiesExpression, Property[computed=true], VariableDeclarator[id.typeAnnotation]:not([id.typeAnnotation.typeAnnotation.type='TSStringKeyword'])) > :is(TemplateLiteral.expression, TemplateLiteral.key, TemplateLiteral.init):is([expressions.length>1], [expressions.length=1]:has(> TemplateElement[value.cooked=/./])):not(:has(> TemplateElement[value.cooked=/[^\\w~]/])), Property[computed=true] > BinaryExpression.key:has(Literal[value=/\\w/]):not(:has(Literal[value=/[^\\w~]/]))", message = "These rules cannot read a name in pieces. Write it in one piece, or put a separator such as - between them." },
+  { selector = "Identifier[name=/^(document|navigator|Math|JSON|Object)$/]:not(MemberExpression > *, BinaryExpression > *, UnaryExpression > *, Property > .key, TSPropertySignature > *, VariableDeclarator[id.type='ObjectPattern'] > .init[name!=/^(JSON|Object)$/])", message = "Use it under its own name, so that the rules see it." },
+  { selector = "CallExpression[callee.property.name=/^(setAttribute|attr)$/][arguments.0.type!='Literal']", message = "Write the attribute name out." },
+  { selector = "CallExpression[callee.property.name=/^(setAttribute|attr)$/][arguments.0.value=/^(style|src.*|on.*|http-equiv)$/i]", message = "React sets it, or the CSP drops it without an error." },
+  { selector = ":is(AssignmentExpression, AssignmentPattern, ForOfStatement, ForInStatement)[left.property.name='style'], :is(ArrayPattern, ObjectPattern > Property) > MemberExpression[property.name='style']", message = "Set one style property at a time." },
+  { selector = "JSXOpeningElement[name.name=/^(style|script|iframe|object|embed)$/]", message = "The CSP blocks them: inline styles and scripts, and other pages inside of this one." },
+  { selector = "CallExpression[callee.property.name='html'][arguments.length>0]", message = "HTML from text is forbidden, also through d3." },
+  { selector = "JSXOpeningElement[name.name=/^(base|link|meta)$/]", message = "index.html holds them. React would load a link by itself, and the CSP does not stop a meta element that leaves the page." },
+  { selector = ":is([name.name='form'], Program:has(ImportDeclaration[source.value=/^@base-ui/] > [local.name='Form'], [id.name='Form']:is([init.value='form'], [init.expression.value='form'])) [name.name='Form']) > :is(JSXSpreadAttribute, JSXAttribute[name.name='action']), JSXAttribute[name.name='formAction'], Property[key.name='formAction']", message = "Handle onSubmit, and write the props out. React runs an action as a transition and empties the form." },
+  { selector = "ImportDeclaration[source.value='@base-ui/react/form'][importKind!='type'] > ImportNamespaceSpecifier, ImportDeclaration[source.value=/^@base-ui/][importKind!='type'] > [importKind!='type'][imported.name='Form'][local.name!='Form'], Program:has(ImportDeclaration[source.value=/^@base-ui/] > [local.name='Form']) Identifier[name='Form']:not(ImportSpecifier > *, .key, .property, [type=/^(Function|VariableD)/] > .id, [type=/^TS(Type(Ref|Query|Al)|Qual|InterfaceD)/] > *, TSInterfaceHeritage *)", message = "Import { Form } and write <Form>, so that the rules see its action." },
+  { selector = "JSXAttribute[name.name=/^srcdoc$/i]", message = "HTML from text is forbidden." },
+  { selector = "JSXAttribute[name.name='className'] TemplateLiteral[expressions.length>0]", message = "Choose class names from a table." },
+  { selector = "JSXAttribute[name.name='className'] BinaryExpression[operator='+']", message = "Choose class names from a table." },
+  { selector = "JSXAttribute[name.name='className'] CallExpression[callee.property.name=/^(join|concat)$/]", message = "Choose class names from a table." },
+  { selector = "Identifier[name=/^use(State|Reducer|SyncExternalStore)$/]:not(CallExpression > .callee, ImportSpecifier > *)", message = "Call the hook. As a value it leaves ui/hooks." },
+  { selector = "ImportSpecifier:is([imported.type='Literal'], [imported.name=/^use[A-Z]/][local.name!=/^use[A-Z]/], [imported.name=/^use(State|Reducer|SyncExternalStore)$/][local.name!=/^use(State|Reducer|SyncExternalStore)$/])", message = "Keep the name of the hook, and write a name without quotes, so that the rules see it." },
+  { selector = "MemberExpression[object.property.name='view'][property.name='document']", message = "The document under another name." },
+  { selector = "ImportExpression[source.type!='Literal']", message = "Write the module path as a plain string." },
+  { selector = "ImportExpression[source.value=/^[^.]/]", message = "Import a package by name, in the file that uses it. To load it late, import() a file of ours." },
+  { selector = ":is(ImportDeclaration, ImportExpression)[source.value=/node_modules/]", message = "Import a package by its name." },
+  { selector = "ExportAllDeclaration, ExportNamedDeclaration:has(ExportSpecifier)", message = "Export where it is declared, import from that file. A re-export passes a name across a layer." },
+  { selector = "ExportNamedDeclaration > VariableDeclaration > VariableDeclarator[id.type=/^(ObjectPattern|ArrayPattern)$/]", message = "Export one value under its own name. A pattern passes the names of a package on." },
+  { selector = "ImportDeclaration[source.value='valibot'][importKind!='type'] > :not(Literal, ImportNamespaceSpecifier[local.name='v'], [importKind='type'])", message = "import * as v from 'valibot', so that the rules see it." },
+  { selector = "Program:has(ImportDeclaration[source.value='valibot']) :is(Identifier[name='v']:not(MemberExpression > .object, ImportNamespaceSpecifier > .local, TSQualifiedName > .left), MemberExpression[object.name='v']:not(CallExpression > .callee))", message = "Call v.name(...) here. Valibot does not leave this file." },
+  { selector = "Program:has(ImportDeclaration[source.value='valibot']) MemberExpression[object.name='v']:is([computed=true], [property.name=/^(any|custom|customAsync)$/])", message = "Nobody checks the type that it claims. Write v.unknown(), or v.guard(isIssueKey): there the type comes from the predicate." },
+  { selector = "ImportAttribute, ImportExpression[options]", message = "bun build gives these a meaning of its own: it runs a macro, and it reads code as a text." },
+  { selector = "TSImportType", message = "Use import type." },
+  { selector = "VariableDeclaration[declare=true] > VariableDeclarator:not([id.typeAnnotation.typeAnnotation.operator='unique']), :is(ClassDeclaration, PropertyDefinition, TSEnumDeclaration)[declare=true]", message = "A declared name hides from the rules. Take it as an argument." },
+  { selector = "TSModuleDeclaration", message = "A declared name hides from the rules. Only main.tsx and faults.ts declare the globals that they make." },
+  { selector = ":is(VariableDeclarator, PropertyDefinition)[definite=true]", message = "Give it a value. With ! the checker believes that it has one." },
+  { selector = "TSDeclareFunction, TSEmptyBodyFunctionExpression", message = "No overloads and no declared functions: nobody checks their type." },
+  { selector = ":is(MethodDefinition:not([key.name=/^(getDerivedStateFromError|componentDidCatch)$/]), TSAbstractMethodDefinition, Property[method=true])[value.params.length>0], :is(Property, TSMethodSignature)[kind='set']", message = "Write name: (value) => ..., or a field for a constructor. TypeScript lets a method take a wider type than it says." },
+  { selector = "MethodDefinition[key.name=/^(getDerivedStateFromError|componentDidCatch)$/] > FunctionExpression > .params:not([typeAnnotation.typeAnnotation.type='TSUnknownKeyword'], [typeAnnotation.typeAnnotation.typeName.name=/^Error(Info)?$/])", message = "React passes whatever was thrown. Write (error: unknown), or (error: Error, info: ErrorInfo)." },
+  { selector = ":is(Identifier[name=/(component(Did|Will)|shouldComponent|getDerivedState|getSnapshotBefore|defaultProps)/i], Literal[value=/(component(Did|Will)|shouldComponent|getDerivedState|getSnapshotBefore|defaultProps)/i]):not(MethodDefinition[kind='method'] > .key)", message = "Nobody checks what React puts in. Write it as a method and do not call it. A default stands in the parameters." },
+  { selector = ":is(TSTypeReference[typeName.name='ReactElement'], TSInterfaceHeritage[expression.name='ReactElement'])[typeArguments], ImportSpecifier[imported.name='ReactElement'][local.name!='ReactElement'], TSQualifiedName[right.name='ElementType']", message = "Any JSX fits this type, whatever its props are. Take the values as props." },
+  { selector = "Program:has(ClassDeclaration) :is([type=/^(TS|Class)/][id.name=/^Error(Info)?$/], TSTypeParameter[name.name=/^Error(Info)?$/], ImportSpecifier[local.name=/^Error(Info)?$/]:not(ImportDeclaration[source.value='react'] > [imported.name='ErrorInfo']))", message = "These rules believe this name. Give yours another one." },
+  { selector = ":is(ClassDeclaration, ClassExpression):not(Program:has(ImportDeclaration[source.value='react'] > ImportSpecifier[imported.name='Component'][local.name='Component']) :is(Program > *, ExportNamedDeclaration > *)[superClass.name='Component'])", message = "Write functions and plain objects. Only an error boundary is a class: it extends Component from react." },
+  { selector = "ThisExpression:not(ClassBody ThisExpression)", message = "In a function this is the window or nothing. Take an argument." },
+  { selector = "CallExpression[callee.property.name='catch']:not([arguments.0.type=/Function/]), CallExpression[callee.property.name='then']:is([arguments.0.type='SpreadElement'], [arguments.length>1]:not([arguments.1.type=/Function/]))", message = "Write (error: unknown) => ... here. Nobody checks what a named function expects." },
+  { selector = "MemberExpression[object.name=/^(JSON|Object)$/]:not(CallExpression > .callee)", message = "Its values are any. Call it here, and check what comes back." } ]
+
+# The files next to main.tsx start the page. They may use every layer and every global, but no state of their own.
+[[lint.overrides]]
+files = ["src/*.{ts,tsx}"]
+[lint.overrides.rules]
+"no-restricted-imports" = ["error", { patterns = [{ regex = "^react(-dom)?/(?!client$)", message = "Write JSX. main.tsx mounts the page." }], paths = [
+  { name = "react", importNames = ["useState", "useReducer", "createContext", "useSyncExternalStore", "Component", "PureComponent"], message = "State lives in update(). Hooks with state only in ui/hooks." },
+  { name = "@base-ui/react/select", message = "A closed Select takes a typed letter for a choice. Wrap it in one file that takes only the reason item-press." }, { name = "@base-ui/react", importNames = ["Select"], message = "A closed Select takes a typed letter for a choice. Wrap it in one file that takes only the reason item-press." },
+  { name = "react", importNames = ["useOptimistic", "useActionState", "startTransition", "useTransition", "useDeferredValue"], message = "The page shows only what the server said." }, { name = "react-dom", allowImportNames = ["createPortal", "flushSync"], message = "The page shows only what the server said, and React loads nothing by itself." },
+  { name = "react", importNames = ["default", "createElement", "cloneElement"], message = "Import by name and write JSX, so that the rules see it." },
+  { name = "react", importNames = ["isValidElement", "ComponentState", "ElementType"], message = "Nobody checks the type that it claims. Take the value as a prop." } ] }]
+"no-restricted-syntax" = ["error",
+  { selector = "CallExpression[callee.property.name=/^(format|formatToParts)$/][arguments.length=0]", message = "Pass the time. Without one this reads the clock." },
+  { selector = "CallExpression[callee.property.name=/^toLocale/]:not([arguments.0.type='Literal']), CallExpression[callee.property.name='localeCompare']:not([arguments.1.type='Literal'])", message = "Write the language. Without one this reads that of the computer." },
+  { selector = "MemberExpression[property.name=/^(toLocale|localeCompare)/]:not(CallExpression > .callee), ObjectPattern > Property[key.name=/^(toLocale|localeCompare)/], Literal[value=/^(toLocale|localeCompare)/], TemplateElement[value.cooked=/^(toLocale|localeCompare)/]", message = "Call it on the value, so that the rules see the language." },
+  { selector = "Literal[value=/^(random|sumPrecise|createElement|createElementNS|replaceChildren|insertBefore|appendChild|innerHTML|outerHTML|insertAdjacentHTML|createContextualFragment|parseFromString|createHTMLDocument|setHTML|setHTMLUnsafe|parseHTMLUnsafe|srcdoc|cssText|createAttribute|createAttributeNS|setAttributeNS|setAttributeNode|setAttributeNodeNS|getAttributeNode|getAttributeNodeNS|getNamedItem|getNamedItemNS|setNamedItem|setNamedItemNS|~standard|~run|writeln|execCommand|cookie|ownerDocument|contentDocument|defaultView|contentWindow|sendBeacon|serviceWorker|defineProperty|defineProperties|setPrototypeOf|getOwnPropertyDescriptor|getOwnPropertyDescriptors|hasInstance|prototype|formAction|setAttribute|dangerouslySetInnerHTML)$/i]", message = "Forbidden as a property, so also by name." },
+  { selector = "TemplateElement[value.cooked=/^(random|sumPrecise|createElement|createElementNS|replaceChildren|insertBefore|appendChild|innerHTML|outerHTML|insertAdjacentHTML|createContextualFragment|parseFromString|createHTMLDocument|setHTML|setHTMLUnsafe|parseHTMLUnsafe|srcdoc|cssText|createAttribute|createAttributeNS|setAttributeNS|setAttributeNode|setAttributeNodeNS|getAttributeNode|getAttributeNodeNS|getNamedItem|getNamedItemNS|setNamedItem|setNamedItemNS|~standard|~run|writeln|execCommand|cookie|ownerDocument|contentDocument|defaultView|contentWindow|sendBeacon|serviceWorker|defineProperty|defineProperties|setPrototypeOf|getOwnPropertyDescriptor|getOwnPropertyDescriptors|hasInstance|prototype|formAction|setAttribute|dangerouslySetInnerHTML)$/i]", message = "Forbidden as a property, so also by name." },
+  { selector = "Literal[value=/^[\\0-\\x20]*j\\s*a\\s*v\\s*a\\s*s\\s*c\\s*r\\s*i\\s*p\\s*t\\s*:/i]", message = "A javascript URL is code from text. A browser skips the blanks." },
+  { selector = "TemplateElement[value.cooked=/^[\\0-\\x20]*j\\s*a\\s*v\\s*a\\s*s\\s*c\\s*r\\s*i\\s*p\\s*t\\s*:/i]", message = "A javascript URL is code from text. A browser skips the blanks." },
+  { selector = "Property[key.name=/^(innerHTML|outerHTML|srcdoc|cssText|dangerouslySetInnerHTML)$/i]", message = "HTML and styles from text are forbidden." },
+  { selector = "JSXAttribute[name.name=/^(httpEquiv|http-equiv|ping)$/], Property:is([key.name='httpEquiv'], [key.value='http-equiv'])", message = "It leaves the page or sends a request by itself." },
+  { selector = "MemberExpression[computed=true] > BinaryExpression[operator='+'] > Literal[raw=/^['\"]/]", message = "Name the property." },
+  { selector = "MemberExpression[computed=true][property.type='TemplateLiteral'], Property[computed=true] > TemplateLiteral.key[expressions.length=0]", message = "Name the property." },
+  { selector = "MemberExpression[computed=true][object.name=/^(document|navigator|Math|JSON|Object)$/]", message = "Name the property." },
+  { selector = ":is(TSAsExpression, TSSatisfiesExpression, Property[computed=true], VariableDeclarator[id.typeAnnotation]:not([id.typeAnnotation.typeAnnotation.type='TSStringKeyword'])) > :is(TemplateLiteral.expression, TemplateLiteral.key, TemplateLiteral.init):is([expressions.length>1], [expressions.length=1]:has(> TemplateElement[value.cooked=/./])):not(:has(> TemplateElement[value.cooked=/[^\\w~]/])), Property[computed=true] > BinaryExpression.key:has(Literal[value=/\\w/]):not(:has(Literal[value=/[^\\w~]/]))", message = "These rules cannot read a name in pieces. Write it in one piece, or put a separator such as - between them." },
+  { selector = "Identifier[name=/^(document|navigator|Math|JSON|Object)$/]:not(MemberExpression > *, BinaryExpression > *, UnaryExpression > *, Property > .key, TSPropertySignature > *, VariableDeclarator[id.type='ObjectPattern'] > .init[name!=/^(JSON|Object)$/])", message = "Use it under its own name, so that the rules see it." },
+  { selector = "CallExpression[callee.property.name=/^(setAttribute|attr)$/][arguments.0.type!='Literal']", message = "Write the attribute name out." },
+  { selector = "CallExpression[callee.property.name=/^(setAttribute|attr)$/][arguments.0.value=/^(style|src.*|on.*|http-equiv)$/i]", message = "React sets it, or the CSP drops it without an error." },
+  { selector = ":is(AssignmentExpression, AssignmentPattern, ForOfStatement, ForInStatement)[left.property.name='style'], :is(ArrayPattern, ObjectPattern > Property) > MemberExpression[property.name='style']", message = "Set one style property at a time." },
+  { selector = "JSXOpeningElement[name.name=/^(style|script|iframe|object|embed)$/]", message = "The CSP blocks them: inline styles and scripts, and other pages inside of this one." },
+  { selector = "CallExpression[callee.property.name='html'][arguments.length>0]", message = "HTML from text is forbidden, also through d3." },
+  { selector = "JSXOpeningElement[name.name=/^(base|link|meta)$/]", message = "index.html holds them. React would load a link by itself, and the CSP does not stop a meta element that leaves the page." },
+  { selector = ":is([name.name='form'], Program:has(ImportDeclaration[source.value=/^@base-ui/] > [local.name='Form'], [id.name='Form']:is([init.value='form'], [init.expression.value='form'])) [name.name='Form']) > :is(JSXSpreadAttribute, JSXAttribute[name.name='action']), JSXAttribute[name.name='formAction'], Property[key.name='formAction']", message = "Handle onSubmit, and write the props out. React runs an action as a transition and empties the form." },
+  { selector = "ImportDeclaration[source.value='@base-ui/react/form'][importKind!='type'] > ImportNamespaceSpecifier, ImportDeclaration[source.value=/^@base-ui/][importKind!='type'] > [importKind!='type'][imported.name='Form'][local.name!='Form'], Program:has(ImportDeclaration[source.value=/^@base-ui/] > [local.name='Form']) Identifier[name='Form']:not(ImportSpecifier > *, .key, .property, [type=/^(Function|VariableD)/] > .id, [type=/^TS(Type(Ref|Query|Al)|Qual|InterfaceD)/] > *, TSInterfaceHeritage *)", message = "Import { Form } and write <Form>, so that the rules see its action." },
+  { selector = "JSXAttribute[name.name=/^srcdoc$/i]", message = "HTML from text is forbidden." },
+  { selector = "JSXAttribute[name.name='className'] TemplateLiteral[expressions.length>0]", message = "Choose class names from a table." },
+  { selector = "JSXAttribute[name.name='className'] BinaryExpression[operator='+']", message = "Choose class names from a table." },
+  { selector = "JSXAttribute[name.name='className'] CallExpression[callee.property.name=/^(join|concat)$/]", message = "Choose class names from a table." },
+  { selector = "Identifier[name=/^use(State|Reducer|SyncExternalStore)$/]:not(CallExpression > .callee, ImportSpecifier > *)", message = "Call the hook. As a value it leaves ui/hooks." },
+  { selector = "ImportSpecifier:is([imported.type='Literal'], [imported.name=/^use[A-Z]/][local.name!=/^use[A-Z]/], [imported.name=/^use(State|Reducer|SyncExternalStore)$/][local.name!=/^use(State|Reducer|SyncExternalStore)$/])", message = "Keep the name of the hook, and write a name without quotes, so that the rules see it." },
+  { selector = "MemberExpression[object.property.name='view'][property.name='document']", message = "The document under another name." },
+  { selector = "ImportExpression[source.type!='Literal']", message = "Write the module path as a plain string." },
+  { selector = "ImportExpression[source.value=/^[^.]/]", message = "Import a package by name, in the file that uses it. To load it late, import() a file of ours." },
+  { selector = ":is(ImportDeclaration, ImportExpression)[source.value=/node_modules/]", message = "Import a package by its name." },
+  { selector = "ExportAllDeclaration, ExportNamedDeclaration:has(ExportSpecifier)", message = "Export where it is declared, import from that file. A re-export passes a name across a layer." },
+  { selector = "ExportNamedDeclaration > VariableDeclaration > VariableDeclarator[id.type=/^(ObjectPattern|ArrayPattern)$/]", message = "Export one value under its own name. A pattern passes the names of a package on." },
+  { selector = "ImportDeclaration[source.value='valibot'][importKind!='type'] > :not(Literal, ImportNamespaceSpecifier[local.name='v'], [importKind='type'])", message = "import * as v from 'valibot', so that the rules see it." },
+  { selector = "Program:has(ImportDeclaration[source.value='valibot']) :is(Identifier[name='v']:not(MemberExpression > .object, ImportNamespaceSpecifier > .local, TSQualifiedName > .left), MemberExpression[object.name='v']:not(CallExpression > .callee))", message = "Call v.name(...) here. Valibot does not leave this file." },
+  { selector = "Program:has(ImportDeclaration[source.value='valibot']) MemberExpression[object.name='v']:is([computed=true], [property.name=/^(any|custom|customAsync)$/])", message = "Nobody checks the type that it claims. Write v.unknown(), or v.guard(isIssueKey): there the type comes from the predicate." },
+  { selector = "ImportAttribute, ImportExpression[options]", message = "bun build gives these a meaning of its own: it runs a macro, and it reads code as a text." },
+  { selector = "TSImportType", message = "Use import type." },
+  { selector = "VariableDeclaration[declare=true] > VariableDeclarator:not([id.typeAnnotation.typeAnnotation.operator='unique']), :is(ClassDeclaration, PropertyDefinition, TSEnumDeclaration)[declare=true]", message = "A declared name hides from the rules. Take it as an argument." },
+  { selector = ":is(VariableDeclarator, PropertyDefinition)[definite=true]", message = "Give it a value. With ! the checker believes that it has one." },
+  { selector = "TSDeclareFunction, TSEmptyBodyFunctionExpression", message = "No overloads and no declared functions: nobody checks their type." },
+  { selector = ":is(MethodDefinition:not([key.name=/^(getDerivedStateFromError|componentDidCatch)$/]), TSAbstractMethodDefinition, Property[method=true])[value.params.length>0], :is(Property, TSMethodSignature)[kind='set']", message = "Write name: (value) => ..., or a field for a constructor. TypeScript lets a method take a wider type than it says." },
+  { selector = "MethodDefinition[key.name=/^(getDerivedStateFromError|componentDidCatch)$/] > FunctionExpression > .params:not([typeAnnotation.typeAnnotation.type='TSUnknownKeyword'], [typeAnnotation.typeAnnotation.typeName.name=/^Error(Info)?$/])", message = "React passes whatever was thrown. Write (error: unknown), or (error: Error, info: ErrorInfo)." },
+  { selector = ":is(Identifier[name=/(component(Did|Will)|shouldComponent|getDerivedState|getSnapshotBefore|defaultProps)/i], Literal[value=/(component(Did|Will)|shouldComponent|getDerivedState|getSnapshotBefore|defaultProps)/i]):not(MethodDefinition[kind='method'] > .key)", message = "Nobody checks what React puts in. Write it as a method and do not call it. A default stands in the parameters." },
+  { selector = ":is(TSTypeReference[typeName.name='ReactElement'], TSInterfaceHeritage[expression.name='ReactElement'])[typeArguments], ImportSpecifier[imported.name='ReactElement'][local.name!='ReactElement'], TSQualifiedName[right.name='ElementType']", message = "Any JSX fits this type, whatever its props are. Take the values as props." },
+  { selector = "Program:has(ClassDeclaration) :is([type=/^(TS|Class)/][id.name=/^Error(Info)?$/], TSTypeParameter[name.name=/^Error(Info)?$/], ImportSpecifier[local.name=/^Error(Info)?$/]:not(ImportDeclaration[source.value='react'] > [imported.name='ErrorInfo']))", message = "These rules believe this name. Give yours another one." },
+  { selector = ":is(ClassDeclaration, ClassExpression):not(Program:has(ImportDeclaration[source.value='react'] > ImportSpecifier[imported.name='Component'][local.name='Component']) :is(Program > *, ExportNamedDeclaration > *)[superClass.name='Component'])", message = "Write functions and plain objects. Only an error boundary is a class: it extends Component from react." },
+  { selector = "ThisExpression:not(ClassBody ThisExpression)", message = "In a function this is the window or nothing. Take an argument." },
+  { selector = "CallExpression[callee.property.name='catch']:not([arguments.0.type=/Function/]), CallExpression[callee.property.name='then']:is([arguments.0.type='SpreadElement'], [arguments.length>1]:not([arguments.1.type=/Function/]))", message = "Write (error: unknown) => ... here. Nobody checks what a named function expects." },
+  { selector = "MemberExpression[object.name=/^(JSON|Object)$/]:not(CallExpression > .callee)", message = "Its values are any. Call it here, and check what comes back." },
+  { selector = "TSTypePredicate", message = "A type predicate is a cast. Write it in core/ids.ts, or let the compiler infer it." },
+  { selector = "TSModuleDeclaration:not([kind='global']), TSModuleBlock > :not(VariableDeclaration), TSModuleBlock VariableDeclarator:not([id.name=/^ck[A-Z]/])", message = "Declare only `declare global { var ck... }`, what this file makes itself." } ]
+
+[fmt]
+singleQuote = true
+printWidth = 140
+config = false
+editorconfig = false
+ignorePath = ["/dev/null"]
+ignorePatterns = ["/rules/samples/", "/dist/", "/.cache/"]

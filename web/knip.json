@@ -1,0 +1,12 @@
+{
+  "entry": [
+    "src/main.tsx",
+    "src/faults.ts",
+    "src/app.css",
+    "src/fonts.css",
+    "check/*.{ts,mjs}",
+    "e2e/**/*.{ts,tsx,mjs}",
+    "scripts/*.mjs"
+  ],
+  "project": ["src/**/*.{ts,tsx,css}", "check/**/*.{ts,mjs}", "e2e/**/*.{ts,tsx,mjs}", "scripts/**/*.mjs"]
+}

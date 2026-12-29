@@ -1,0 +1,6 @@
+{
+  "extends": "./tsconfig.base.json",
+  "compilerOptions": { "tsBuildInfoFile": ".cache/tsc/transport.tsbuildinfo" },
+  "include": ["src/transport"],
+  "references": [{ "path": "./tsconfig.core.json" }, { "path": "./tsconfig.state.json" }]
+}

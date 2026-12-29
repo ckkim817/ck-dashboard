@@ -1,0 +1,6 @@
+{
+  "extends": "./tsconfig.base.json",
+  "compilerOptions": { "lib": ["es2026", "dom"], "jsx": "react-jsx", "tsBuildInfoFile": ".cache/tsc/ui.tsbuildinfo" },
+  "include": ["src/ui", "rules/library-dom.d.ts", "rules/library-ui.d.ts"],
+  "references": [{ "path": "./tsconfig.core.json" }, { "path": "./tsconfig.state.json" }]
+}

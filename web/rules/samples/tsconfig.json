@@ -1,0 +1,6 @@
+{
+  "extends": "./tsconfig.base.json",
+  "compilerOptions": { "lib": ["es2026", "dom"], "types": ["node"], "jsx": "react-jsx" },
+  "files": ["rules/library.d.ts", "rules/library-dom.d.ts"],
+  "include": ["src", "check", "e2e"]
+}

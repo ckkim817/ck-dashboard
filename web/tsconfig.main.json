@@ -1,0 +1,11 @@
+{
+  "extends": "./tsconfig.base.json",
+  "compilerOptions": { "lib": ["es2026", "dom"], "jsx": "react-jsx", "tsBuildInfoFile": ".cache/tsc/main.tsbuildinfo" },
+  "include": ["src/main.tsx", "src/faults.ts", "rules/library-dom.d.ts"],
+  "references": [
+    { "path": "./tsconfig.core.json" },
+    { "path": "./tsconfig.state.json" },
+    { "path": "./tsconfig.transport.json" },
+    { "path": "./tsconfig.ui.json" }
+  ]
+}

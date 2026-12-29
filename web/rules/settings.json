@@ -1,0 +1,839 @@
+{
+  "bunfig.toml": {
+    "env": false,
+    "install": {
+      "exact": true,
+      "ignoreScripts": true,
+      "minimumReleaseAge": "7d",
+      "linker": "hoisted",
+      "security": {
+        "scanner": "./scripts/lockfile.mjs"
+      },
+      "cache": {
+        "dir": "~/Library/Caches/ck-dashboard-gate/bun"
+      }
+    },
+    "fmt": {
+      "singleQuote": true,
+      "printWidth": 140,
+      "config": false,
+      "editorconfig": false,
+      "ignorePath": [
+        "/dev/null"
+      ],
+      "ignorePatterns": [
+        "/rules/samples/",
+        "/dist/",
+        "/.cache/"
+      ]
+    },
+    "lint": {
+      "typeCheck": true,
+      "inlineConfig": false,
+      "maxWarnings": 0,
+      "suppressionsLocation": "rules/no-suppressions.json",
+      "ignorePatterns": [
+        "/rules/samples/",
+        "/dist/",
+        "/.cache/"
+      ],
+      "categories": {
+        "all": "off"
+      },
+      "rules": {
+        "no-useless-assignment": "off",
+        "no-octal": "off",
+        "no-dupe-args": "off",
+        "no-undef": "off",
+        "react/jsx-uses-react": "off",
+        "bun:test/*": "off",
+        "@typescript-eslint/no-explicit-any": "error",
+        "@typescript-eslint/no-non-null-assertion": "error",
+        "@typescript-eslint/no-unsafe-type-assertion": "error",
+        "@typescript-eslint/ban-ts-comment": [
+          "error",
+          {
+            "ts-expect-error": true
+          }
+        ],
+        "@typescript-eslint/triple-slash-reference": [
+          "error",
+          {
+            "lib": "never",
+            "types": "never"
+          }
+        ],
+        "@typescript-eslint/dot-notation": "error",
+        "@typescript-eslint/no-floating-promises": [
+          "error",
+          {
+            "allowForKnownSafeCalls": [
+              {
+                "from": "package",
+                "name": [
+                  "test",
+                  "describe"
+                ],
+                "package": "node:test"
+              }
+            ]
+          }
+        ],
+        "@typescript-eslint/no-misused-promises": [
+          "error",
+          {
+            "checksVoidReturn": {
+              "attributes": true
+            }
+          }
+        ],
+        "@typescript-eslint/switch-exhaustiveness-check": "error",
+        "@typescript-eslint/method-signature-style": "error",
+        "@typescript-eslint/no-unsafe-declaration-merging": "error",
+        "@typescript-eslint/no-unsafe-function-type": "error",
+        "@typescript-eslint/no-deprecated": [
+          "error",
+          {
+            "allow": [
+              {
+                "from": "package",
+                "package": "react",
+                "name": [
+                  "FormEvent",
+                  "FormEventHandler"
+                ]
+              }
+            ]
+          }
+        ],
+        "prefer-rest-params": "error",
+        "@typescript-eslint/no-implied-eval": "error",
+        "no-new-func": "error",
+        "no-eval": "error",
+        "no-script-url": "error",
+        "import/no-cycle": "error",
+        "@typescript-eslint/no-require-imports": "error",
+        "import/no-nodejs-modules": "error",
+        "import/no-extraneous-dependencies": [
+          "error",
+          {
+            "devDependencies": [
+              "check/**",
+              "e2e/**",
+              "scripts/**"
+            ]
+          }
+        ],
+        "import/no-restricted-paths": [
+          "error",
+          {
+            "zones": "..."
+          }
+        ],
+        "import/no-default-export": "error",
+        "unicorn/prefer-export-from": "error",
+        "no-restricted-globals": [
+          "error",
+          "..."
+        ],
+        "no-restricted-properties": [
+          "error",
+          "..."
+        ],
+        "no-restricted-syntax": [
+          "error",
+          "..."
+        ],
+        "bun/no-cast-to-brand": [
+          "error",
+          {
+            "branded": [
+              {
+                "module": "src/core/ids",
+                "type": "IssueKey"
+              },
+              {
+                "module": "src/core/ids",
+                "type": "Ticket"
+              },
+              {
+                "module": "src/core/ids",
+                "type": "DraftKey"
+              },
+              {
+                "module": "src/core/ids",
+                "type": "Seconds"
+              }
+            ]
+          }
+        ],
+        "bun/no-restricted-text": [
+          "error",
+          {
+            "patterns": "..."
+          }
+        ],
+        "react/no-danger": [
+          "error",
+          {
+            "customComponentNames": [
+              "*"
+            ]
+          }
+        ],
+        "react/button-has-type": "error",
+        "react/jsx-no-target-blank": "error",
+        "react/set-state-in-effect": "error",
+        "react/iframe-missing-sandbox": "error",
+        "react-hooks/exhaustive-deps": "error",
+        "react-hooks/rules-of-hooks": "error",
+        "react-hooks/refs": "error",
+        "react-hooks/immutability": "error",
+        "jsx-a11y/no-autofocus": "error",
+        "jsx-a11y/no-static-element-interactions": "error",
+        "jsx-a11y/click-events-have-key-events": "error",
+        "jsx-a11y/alt-text": "error",
+        "jsx-a11y/anchor-is-valid": "error"
+      },
+      "overrides": {
+        "1: **/*.{ts,tsx}": {
+          "files": [
+            "**/*.{ts,tsx}"
+          ],
+          "rules": {
+            "@typescript-eslint/no-unsafe-argument": "error",
+            "@typescript-eslint/no-unsafe-assignment": "error",
+            "@typescript-eslint/no-unsafe-call": "error",
+            "@typescript-eslint/no-unsafe-member-access": "error",
+            "@typescript-eslint/no-unsafe-return": "error",
+            "@typescript-eslint/use-unknown-in-catch-callback-variable": "error"
+          }
+        },
+        "2: **/*.mjs": {
+          "files": [
+            "**/*.mjs"
+          ],
+          "rules": {
+            "no-undef": "error"
+          }
+        },
+        "3: check/** e2e/** scripts/**": {
+          "files": [
+            "check/**",
+            "e2e/**",
+            "scripts/**"
+          ],
+          "rules": {
+            "import/no-nodejs-modules": "off",
+            "@typescript-eslint/no-deprecated": "off",
+            "no-restricted-globals": [
+              "error",
+              "..."
+            ],
+            "no-restricted-syntax": [
+              "error",
+              "..."
+            ],
+            "no-restricted-properties": [
+              "error",
+              "..."
+            ],
+            "bun/no-restricted-text": [
+              "error",
+              {
+                "patterns": "..."
+              }
+            ]
+          }
+        },
+        "4: src/ui/**": {
+          "files": [
+            "src/ui/**"
+          ],
+          "rules": {
+            "no-restricted-globals": [
+              "error",
+              "..."
+            ],
+            "no-restricted-imports": [
+              "error",
+              {
+                "patterns": "...",
+                "paths": "..."
+              }
+            ]
+          }
+        },
+        "5: src/ui/hooks/**": {
+          "files": [
+            "src/ui/hooks/**"
+          ],
+          "rules": {
+            "no-restricted-imports": [
+              "error",
+              {
+                "patterns": "...",
+                "paths": "..."
+              }
+            ]
+          }
+        },
+        "6: src/ui/time.ts": {
+          "files": [
+            "src/ui/time.ts"
+          ],
+          "rules": {
+            "no-restricted-globals": [
+              "error",
+              "..."
+            ]
+          }
+        },
+        "7: src/ui/Pick.tsx src/ui/inspector/fields.tsx": {
+          "files": [
+            "src/ui/Pick.tsx",
+            "src/ui/inspector/fields.tsx"
+          ],
+          "rules": {
+            "no-restricted-imports": [
+              "error",
+              {
+                "patterns": "...",
+                "paths": "..."
+              }
+            ]
+          }
+        },
+        "8: src/core/** src/state/** src/transport/**": {
+          "files": [
+            "src/core/**",
+            "src/state/**",
+            "src/transport/**"
+          ],
+          "rules": {
+            "no-restricted-imports": [
+              "error",
+              {
+                "patterns": "..."
+              }
+            ],
+            "no-restricted-globals": [
+              "error",
+              "..."
+            ]
+          }
+        },
+        "9: src/core/schema.ts": {
+          "files": [
+            "src/core/schema.ts"
+          ],
+          "rules": {
+            "no-restricted-imports": [
+              "error",
+              {
+                "patterns": "..."
+              }
+            ]
+          }
+        },
+        "10: src/core/ids.ts": {
+          "files": [
+            "src/core/ids.ts"
+          ],
+          "rules": {
+            "@typescript-eslint/no-unsafe-type-assertion": "off",
+            "no-restricted-syntax": [
+              "error",
+              "..."
+            ]
+          }
+        },
+        "11: src/*.{ts,tsx}": {
+          "files": [
+            "src/*.{ts,tsx}"
+          ],
+          "rules": {
+            "no-restricted-imports": [
+              "error",
+              {
+                "patterns": "...",
+                "paths": "..."
+              }
+            ],
+            "no-restricted-syntax": [
+              "error",
+              "..."
+            ]
+          }
+        }
+      }
+    }
+  },
+  "knip.json": {
+    "entry": [
+      "src/main.tsx",
+      "src/faults.ts",
+      "src/app.css",
+      "src/fonts.css",
+      "check/*.{ts,mjs}",
+      "e2e/**/*.{ts,tsx,mjs}",
+      "scripts/*.mjs"
+    ],
+    "project": [
+      "src/**/*.{ts,tsx,css}",
+      "check/**/*.{ts,mjs}",
+      "e2e/**/*.{ts,tsx,mjs}",
+      "scripts/**/*.mjs"
+    ]
+  },
+  "tsconfig.base.json": {
+    "compilerOptions": {
+      "target": "es2026",
+      "lib": [
+        "es2026"
+      ],
+      "module": "nodenext",
+      "types": [],
+      "strict": true,
+      "noUncheckedIndexedAccess": true,
+      "exactOptionalPropertyTypes": true,
+      "noPropertyAccessFromIndexSignature": true,
+      "noImplicitReturns": true,
+      "noFallthroughCasesInSwitch": true,
+      "noImplicitOverride": true,
+      "noUnusedLocals": true,
+      "noUnusedParameters": true,
+      "erasableSyntaxOnly": true,
+      "verbatimModuleSyntax": true,
+      "isolatedModules": true,
+      "allowImportingTsExtensions": true,
+      "skipLibCheck": false,
+      "composite": true,
+      "emitDeclarationOnly": true,
+      "rootDir": ".",
+      "outDir": ".cache/tsc"
+    },
+    "files": [
+      "src/core/valibot-globals.d.ts",
+      "rules/library.d.ts"
+    ]
+  },
+  "tsconfig.check.json": {
+    "extends": "./tsconfig.base.json",
+    "compilerOptions": {
+      "types": [
+        "node"
+      ],
+      "tsBuildInfoFile": ".cache/tsc/check.tsbuildinfo"
+    },
+    "include": [
+      "check"
+    ],
+    "references": [
+      {
+        "path": "./tsconfig.core.json"
+      },
+      {
+        "path": "./tsconfig.state.json"
+      },
+      {
+        "path": "./tsconfig.transport.json"
+      }
+    ]
+  },
+  "tsconfig.core.json": {
+    "extends": "./tsconfig.base.json",
+    "compilerOptions": {
+      "tsBuildInfoFile": ".cache/tsc/core.tsbuildinfo"
+    },
+    "include": [
+      "src/core"
+    ]
+  },
+  "tsconfig.e2e.json": {
+    "extends": "./tsconfig.base.json",
+    "compilerOptions": {
+      "lib": [
+        "es2026",
+        "dom"
+      ],
+      "jsx": "react-jsx",
+      "types": [
+        "node"
+      ],
+      "tsBuildInfoFile": ".cache/tsc/e2e.tsbuildinfo"
+    },
+    "include": [
+      "e2e"
+    ],
+    "references": [
+      {
+        "path": "./tsconfig.core.json"
+      }
+    ]
+  },
+  "tsconfig.json": {
+    "files": [],
+    "references": [
+      {
+        "path": "./tsconfig.core.json"
+      },
+      {
+        "path": "./tsconfig.state.json"
+      },
+      {
+        "path": "./tsconfig.transport.json"
+      },
+      {
+        "path": "./tsconfig.ui.json"
+      },
+      {
+        "path": "./tsconfig.main.json"
+      },
+      {
+        "path": "./tsconfig.check.json"
+      },
+      {
+        "path": "./tsconfig.e2e.json"
+      }
+    ]
+  },
+  "tsconfig.main.json": {
+    "extends": "./tsconfig.base.json",
+    "compilerOptions": {
+      "lib": [
+        "es2026",
+        "dom"
+      ],
+      "jsx": "react-jsx",
+      "tsBuildInfoFile": ".cache/tsc/main.tsbuildinfo"
+    },
+    "include": [
+      "src/main.tsx",
+      "src/faults.ts",
+      "rules/library-dom.d.ts"
+    ],
+    "references": [
+      {
+        "path": "./tsconfig.core.json"
+      },
+      {
+        "path": "./tsconfig.state.json"
+      },
+      {
+        "path": "./tsconfig.transport.json"
+      },
+      {
+        "path": "./tsconfig.ui.json"
+      }
+    ]
+  },
+  "tsconfig.state.json": {
+    "extends": "./tsconfig.base.json",
+    "compilerOptions": {
+      "tsBuildInfoFile": ".cache/tsc/state.tsbuildinfo"
+    },
+    "include": [
+      "src/state"
+    ],
+    "references": [
+      {
+        "path": "./tsconfig.core.json"
+      }
+    ]
+  },
+  "tsconfig.transport.json": {
+    "extends": "./tsconfig.base.json",
+    "compilerOptions": {
+      "tsBuildInfoFile": ".cache/tsc/transport.tsbuildinfo"
+    },
+    "include": [
+      "src/transport"
+    ],
+    "references": [
+      {
+        "path": "./tsconfig.core.json"
+      },
+      {
+        "path": "./tsconfig.state.json"
+      }
+    ]
+  },
+  "tsconfig.ui.json": {
+    "extends": "./tsconfig.base.json",
+    "compilerOptions": {
+      "lib": [
+        "es2026",
+        "dom"
+      ],
+      "jsx": "react-jsx",
+      "tsBuildInfoFile": ".cache/tsc/ui.tsbuildinfo"
+    },
+    "include": [
+      "src/ui",
+      "rules/library-dom.d.ts",
+      "rules/library-ui.d.ts"
+    ],
+    "references": [
+      {
+        "path": "./tsconfig.core.json"
+      },
+      {
+        "path": "./tsconfig.state.json"
+      }
+    ]
+  },
+  "package.json": {
+    "name": "ck-dashboard-web",
+    "private": true,
+    "type": "module",
+    "packageManager": "bun@1.5.0"
+  },
+  "rules/no-suppressions.json": {},
+  "src/core/valibot-globals.d.ts": [
+    "interface Blob {}",
+    "interface File {}"
+  ],
+  "rules/library.d.ts": [
+    "export {};",
+    "declare global {",
+    "  interface ArrayConstructor {",
+    "    isArray(value: unknown): value is readonly unknown[];",
+    "    new (length?: number): unknown[];",
+    "    (length?: number): unknown[];",
+    "    from<T>(values: Iterable<T> | ArrayLike<T>): NoInfer<T>[];",
+    "    from<T, U>(values: Iterable<T> | ArrayLike<T>, by: (value: NoInfer<T>, at: number) => U): U[];",
+    "    /** @deprecated Nobody checks what the function expects. */",
+    "    from(values: {}, by: (...all: never[]) => unknown, ...more: readonly unknown[]): unknown[];",
+    "    fromAsync<T>(values: AsyncIterable<T> | Iterable<T | PromiseLike<T>> | ArrayLike<T | PromiseLike<T>>): Promise<NoInfer<T>[]>;",
+    "    fromAsync<T, U>(values: AsyncIterable<T> | Iterable<T> | ArrayLike<T>, by: (value: NoInfer<Awaited<T>>, at: number) => U): Promise<Awaited<U>[]>;",
+    "    /** @deprecated Nobody checks what the function expects. */",
+    "    fromAsync(values: {}, by: (...all: never[]) => unknown, ...more: readonly unknown[]): Promise<unknown[]>;",
+    "    [Symbol.hasInstance](value: unknown): value is unknown[];",
+    "  }",
+    "  interface JSON {",
+    "    parse(text: string, reviver?: undefined): unknown;",
+    "    /** @deprecated Nobody checks what the function expects. Check what comes back. */",
+    "    parse(text: string, ...more: readonly unknown[]): unknown;",
+    "    stringify(value: unknown, keys?: readonly (string | number)[] | null, space?: string | number): string;",
+    "    /** @deprecated Nobody checks what the function expects. Change the value before. */",
+    "    stringify(value: unknown, ...more: readonly unknown[]): string;",
+    "  }",
+    "  interface String {",
+    "    replace(what: string | RegExp, by: (all: string, ...groups: (string | undefined)[]) => string): string;",
+    "    replace(what: string | RegExp, by: (all: string, ...groups: string[]) => string): string;",
+    "    replace(what: string | RegExp, by: (all: string, at: number, whole: string) => string): string;",
+    "    /** @deprecated Nobody checks what the function expects. It gets texts. For the place or a named group, use matchAll(). */",
+    "    replace(what: string | object, by: (...all: never[]) => string): string;",
+    "    replaceAll(what: string | RegExp, by: (all: string, ...groups: (string | undefined)[]) => string): string;",
+    "    replaceAll(what: string | RegExp, by: (all: string, ...groups: string[]) => string): string;",
+    "    replaceAll(what: string | RegExp, by: (all: string, at: number, whole: string) => string): string;",
+    "    /** @deprecated Nobody checks what the function expects. It gets texts. For the place or a named group, use matchAll(). */",
+    "    replaceAll(what: string | object, by: (...all: never[]) => string): string;",
+    "  }",
+    "  interface RegExp {",
+    "    /** @deprecated Write text.replace(...). */",
+    "    [Symbol.replace](text: string, by: (...all: never[]) => string): string;",
+    "  }",
+    "  interface Function {",
+    "    /** @deprecated Nobody knows what it takes. Give the value the type of the function. */",
+    "    call(this: Function, ...all: readonly unknown[]): unknown;",
+    "    /** @deprecated Nobody knows what it takes. Give the value the type of the function. */",
+    "    apply(this: Function, ...all: readonly unknown[]): unknown;",
+    "    /** @deprecated Nobody knows what it takes. Give the value the type of the function. */",
+    "    bind(this: Function, ...all: readonly unknown[]): unknown;",
+    "  }",
+    "  interface CallableFunction {",
+    "    call<A extends readonly unknown[], R>(this: (...all: A) => R, self: null | undefined, ...all: A): R;",
+    "    /** @deprecated It runs on another object, and no type says so. Write (x) => object.name(x). */",
+    "    call<R>(this: (...all: never[]) => R, self: unknown, ...all: readonly unknown[]): R;",
+    "    apply<A extends readonly unknown[], R>(this: (...all: A) => R, self: null | undefined, all: A): R;",
+    "    /** @deprecated It runs on another object, and no type says so. Write (x) => object.name(x). */",
+    "    apply<R>(this: (...all: never[]) => R, self: unknown, all?: unknown): R;",
+    "    bind<A extends readonly unknown[], B extends readonly unknown[], R>(this: (...all: [...A, ...B]) => R, self: null | undefined, ...all: A): (...all: B) => R;",
+    "    /** @deprecated It runs on another object, and no type says so. Write (x) => object.name(x). */",
+    "    bind<R>(this: (...all: never[]) => R, self: unknown, ...all: readonly unknown[]): (...all: never[]) => R;",
+    "  }",
+    "  interface ObjectConstructor {",
+    "    create(from: object | null, properties?: PropertyDescriptorMap): unknown;",
+    "    getPrototypeOf(value: unknown): unknown;",
+    "    fromEntries<T>(entries: Iterable<readonly [PropertyKey, T]>): { [name: string]: NoInfer<T> };",
+    "    fromEntries(entries: Iterable<readonly unknown[]>): { [name: string]: unknown };",
+    "    values<T>(from: { readonly [name: string]: T } | ArrayLike<T>): NoInfer<T>[];",
+    "    values(from: {}): unknown[];",
+    "    entries<T>(from: { readonly [name: string]: T } | ArrayLike<T>): [string, NoInfer<T>][];",
+    "    entries(from: {}): [string, unknown][];",
+    "  }",
+    "  interface MapConstructor {",
+    "    new <K = unknown, V = unknown>(pairs?: Iterable<readonly [K, V]> | null): Map<K, V>;",
+    "    [Symbol.hasInstance](value: unknown): value is Map<unknown, unknown>;",
+    "  }",
+    "  interface SetConstructor {",
+    "    [Symbol.hasInstance](value: unknown): value is Set<unknown>;",
+    "  }",
+    "  interface WeakMapConstructor {",
+    "    new <K extends WeakKey = WeakKey, V = unknown>(pairs?: Iterable<readonly [K, V]> | null): WeakMap<K, V>;",
+    "  }",
+    "  interface PromiseConstructor {",
+    "    [Symbol.hasInstance](value: unknown): value is Promise<unknown>;",
+    "  }",
+    "  interface IteratorConstructor {",
+    "    [Symbol.hasInstance](value: unknown): value is IteratorObject<unknown>;",
+    "  }",
+    "  interface Body {",
+    "    json(): Promise<unknown>;",
+    "  }",
+    "  interface Window {}",
+    "  interface UIEvent {",
+    "    /** @deprecated The window under another name. */",
+    "    readonly view: Window | null;",
+    "  }",
+    "  interface HTMLMetaElement {",
+    "    /** @deprecated It leaves the page by itself. */",
+    "    httpEquiv: string;",
+    "  }",
+    "}"
+  ],
+  "rules/library-dom.d.ts": [
+    "export {};",
+    "declare global {",
+    "  /** @deprecated Write setTimeout(() => f(value), ms). Nobody checks what f gets. */",
+    "  function setTimeout(run: TimerHandler, ...more: readonly unknown[]): number;",
+    "  /** @deprecated Write setInterval(() => f(value), ms). Nobody checks what f gets. */",
+    "  function setInterval(run: TimerHandler, ...more: readonly unknown[]): number;",
+    "  interface WindowOrWorkerGlobalScope {",
+    "    /** @deprecated Write setTimeout(() => f(value), ms). Nobody checks what f gets. */",
+    "    setTimeout(run: TimerHandler, ...more: readonly unknown[]): number;",
+    "    /** @deprecated Write setInterval(() => f(value), ms). Nobody checks what f gets. */",
+    "    setInterval(run: TimerHandler, ...more: readonly unknown[]): number;",
+    "  }",
+    "}",
+    "declare global {",
+    "  function setTimeout(run: (value: undefined) => unknown, ms?: number): number;",
+    "  function setInterval(run: (value: undefined) => unknown, ms?: number): number;",
+    "  interface WindowOrWorkerGlobalScope {",
+    "    setTimeout(run: (value: undefined) => unknown, ms?: number): number;",
+    "    setInterval(run: (value: undefined) => unknown, ms?: number): number;",
+    "  }",
+    "}"
+  ],
+  "rules/library-ui.d.ts": [
+    "export {};",
+    "type Zoned = Intl.DateTimeFormatOptions & { readonly timeZone: string };",
+    "declare global {",
+    "  interface Date {",
+    "    toLocaleString(language: string, options: Zoned): string;",
+    "    /** @deprecated Write the zone. Without one it is that of the machine. */",
+    "    toLocaleString(...all: readonly unknown[]): string;",
+    "    toLocaleDateString(language: string, options: Zoned): string;",
+    "    /** @deprecated Write the zone. Without one it is that of the machine. */",
+    "    toLocaleDateString(...all: readonly unknown[]): string;",
+    "    toLocaleTimeString(language: string, options: Zoned): string;",
+    "    /** @deprecated Write the zone. Without one it is that of the machine. */",
+    "    toLocaleTimeString(...all: readonly unknown[]): string;",
+    "  }",
+    "  namespace Intl {",
+    "    interface DateTimeFormatConstructor {",
+    "      new (language: string, options: Zoned): DateTimeFormat;",
+    "      /** @deprecated Write the zone. Without one it is that of the machine. */",
+    "      new (...all: readonly unknown[]): DateTimeFormat;",
+    "      (language: string, options: Zoned): DateTimeFormat;",
+    "      /** @deprecated Write the zone. Without one it is that of the machine. */",
+    "      (...all: readonly unknown[]): DateTimeFormat;",
+    "    }",
+    "    interface DateTimeFormat {",
+    "      format(time: Date | number): string;",
+    "      /** @deprecated Without a time it reads the clock. Write (time) => format.format(time). */",
+    "      format(time?: Date | number): string;",
+    "      formatToParts(time: Date | number): DateTimeFormatPart[];",
+    "      /** @deprecated Without a time it reads the clock. Write (time) => format.formatToParts(time). */",
+    "      formatToParts(time?: Date | number): DateTimeFormatPart[];",
+    "    }",
+    "  }",
+    "  interface HTMLInputElement {",
+    "    /** @deprecated A Date. Take .value. */",
+    "    valueAsDate: Date | null;",
+    "  }",
+    "  interface WindowOrWorkerGlobalScope {",
+    "    /** @deprecated A clock. */",
+    "    readonly performance: Performance;",
+    "  }",
+    "  interface Performance {",
+    "    /** @deprecated A clock. */",
+    "    now(): number;",
+    "    /** @deprecated A clock. */",
+    "    toJSON(): unknown;",
+    "    /** @deprecated A clock. */",
+    "    getEntries(): PerformanceEntryList;",
+    "    /** @deprecated A clock. */",
+    "    getEntriesByName(name: string, type?: string): PerformanceEntryList;",
+    "    /** @deprecated A clock. */",
+    "    getEntriesByType(type: string): PerformanceEntryList;",
+    "  }",
+    "  interface PerformanceEntry {",
+    "    /** @deprecated A clock. */",
+    "    readonly startTime: number;",
+    "    /** @deprecated A clock. */",
+    "    readonly duration: number;",
+    "    /** @deprecated A clock. */",
+    "    toJSON(): unknown;",
+    "  }",
+    "  interface AnimationTimeline {",
+    "    /** @deprecated A clock. */",
+    "    readonly currentTime: CSSNumberish | null;",
+    "  }",
+    "  interface Animation {",
+    "    /** @deprecated A clock. */",
+    "    currentTime: CSSNumberish | null;",
+    "    /** @deprecated A clock. */",
+    "    startTime: CSSNumberish | null;",
+    "    /** @deprecated A clock. */",
+    "    readonly overallProgress: number | null;",
+    "  }",
+    "  interface AnimationPlaybackEvent {",
+    "    /** @deprecated A clock. */",
+    "    readonly currentTime: CSSNumberish | null;",
+    "    /** @deprecated A clock. */",
+    "    readonly timelineTime: CSSNumberish | null;",
+    "  }",
+    "  interface AnimationEffect {",
+    "    /** @deprecated A clock. */",
+    "    getComputedTiming(): ComputedEffectTiming;",
+    "  }",
+    "  interface SVGSVGElement {",
+    "    /** @deprecated A clock. */",
+    "    getCurrentTime(): number;",
+    "  }",
+    "  interface SVGAnimationElement {",
+    "    /** @deprecated A clock. */",
+    "    getCurrentTime(): number;",
+    "    /** @deprecated A clock. */",
+    "    getStartTime(): number;",
+    "  }",
+    "  interface IntersectionObserverEntry {",
+    "    /** @deprecated A clock. */",
+    "    readonly time: number;",
+    "  }",
+    "  interface HTMLVideoElement {",
+    "    /** @deprecated A clock. */",
+    "    requestVideoFrameCallback(run: VideoFrameRequestCallback): number;",
+    "    /** @deprecated A clock. */",
+    "    getVideoPlaybackQuality(): VideoPlaybackQuality;",
+    "  }",
+    "  interface Gamepad {",
+    "    /** @deprecated A clock. */",
+    "    readonly timestamp: number;",
+    "  }",
+    "  interface GeolocationPosition {",
+    "    /** @deprecated A clock. */",
+    "    readonly timestamp: number;",
+    "  }",
+    "  interface Geolocation {",
+    "    /** @deprecated The function gets a clock. */",
+    "    getCurrentPosition(run: PositionCallback, failed?: PositionErrorCallback | null, options?: PositionOptions): void;",
+    "    /** @deprecated The function gets a clock. */",
+    "    watchPosition(run: PositionCallback, failed?: PositionErrorCallback | null, options?: PositionOptions): number;",
+    "  }",
+    "}"
+  ]
+}

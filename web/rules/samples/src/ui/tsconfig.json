@@ -1,0 +1,4 @@
+{
+  "extends": "../../tsconfig.json",
+  "files": ["../../rules/library.d.ts", "../../rules/library-dom.d.ts", "../../rules/library-ui.d.ts"]
+}
