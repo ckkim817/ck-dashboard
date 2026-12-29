@@ -124,12 +124,27 @@ test('ready --json gives the worker-start flags of every open issue', async () =
   const flags = await flagsOf(readyDemo());
   assert.deepEqual(Object.keys(flags), ['DEMO-4', 'DEMO-5', 'DEMO-6', 'DEMO-7', 'DEMO-8'], 'DEMO-3 is done');
   assert.deepEqual(flags['DEMO-6'], {
-    brainstorm: '--agent claude --model claude-opus-5-6 --effort max',
-    impl: '--agent claude --model claude-opus-5-6 --effort max',
+    brainstorm: '--agent claude --model claude-opus-5-6 --effort xhigh',
+    impl: '--agent claude --model claude-opus-5-6 --effort xhigh',
     review: '--agent antigravity --model gemini-4-neon-xhigh',
   });
   assert.equal(flags['DEMO-4'].review, '--agent antigravity --model gemini-4-neon --effort high');
   assert.ok((await flagsOf(loadDemo()))['DEMO-3'], 'an active issue is not ready, but its later stages need workers');
+});
+
+test('an issue set to domain design gets max, a frontend issue does not', async () => {
+  const orca = createFakeOrca(readyDemo());
+  const authorFlags = async () => {
+    const { json: { result } } = await runCli(['ready', '--parent', PARENT, '--json'], { orca });
+    const { brainstorm, impl, review } = result.startFlags['DEMO-6'];
+    assert.equal(review, '--agent antigravity --model gemini-4-neon-xhigh');
+    return [brainstorm, impl];
+  };
+  const opus = (effort) => `--agent claude --model claude-opus-5-6 --effort ${effort}`;
+  assert.deepEqual(await authorFlags(), [opus('xhigh'), opus('xhigh')], 'DEMO-6 is a high frontend issue');
+  const { code, json } = await runCli(['meta', 'set', 'DEMO-6', 'domain=design', '--json'], { orca });
+  assert.deepEqual([code, json.result.changed, json.result.meta.domain], [0, true, 'design']);
+  assert.deepEqual(await authorFlags(), [opus('max'), opus('max')]);
 });
 
 test('ready --json keeps the orchestrator at high while a high-complexity issue is ready or active', async () => {
@@ -148,7 +163,7 @@ test('ready routes each issue', async () => {
     const { brainstorm, impl, review } = result.ready.find(({ identifier }) => identifier === key).routing;
     return [brainstorm.model, brainstorm.effort, impl.model, impl.effort, review.effort, review.intendedEffort, review.recheckEffort];
   };
-  assert.deepEqual(routingOf('DEMO-6'), ['claude-opus-5-6', 'max', 'claude-opus-5-6', 'max', 'xhigh', 'xhigh', 'high']);
+  assert.deepEqual(routingOf('DEMO-6'), ['claude-opus-5-6', 'xhigh', 'claude-opus-5-6', 'xhigh', 'xhigh', 'xhigh', 'high']);
   assert.deepEqual(routingOf('DEMO-4'), ['claude-opus-5-6', 'high', 'claude-opus-5-6', 'high', 'high', 'high', 'high']);
 });
 
@@ -167,7 +182,7 @@ test('ready for people shows routes and blockers', async () => {
   const { stdout } = await runCli(['ready', '--parent', PARENT], { orca: createFakeOrca(readyDemo()) });
   assert.match(stdout, /^Dispatchable: DEMO-4, DEMO-6$/m);
   assert.match(stdout, /DEMO-5 .*already in flight/);
-  assert.match(stdout, /impl claude\/claude-opus-5-6@max/);
+  assert.match(stdout, /impl claude\/claude-opus-5-6@xhigh/);
   assert.match(stdout, /^Blocked: DEMO-7 <- DEMO-4, DEMO-5, DEMO-6$/m);
 });
 

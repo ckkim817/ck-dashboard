@@ -33,7 +33,7 @@ This adds the Linear steps to the `worker-rules` skill, which you load first. Re
 
 ## Write a spec
 
-4. **Make it stand alone.** The implementer has not seen your chat. Give the facts you checked and how, the decisions and why, the exact files, the edge cases, and what is out of scope.
+4. **Make it stand alone.** The implementer has not seen your chat. Give the facts you checked and how, the decisions and why, the exact files, the edge cases, and what is out of scope. If `domain` is wrong, say so in your report: `design` is only for an issue that decides how a screen looks.
 5. **Write AC that can fail.** Each one names a command or an observation that decides it. Mark those that can only be checked after the merge.
 
 ## Hand in code
