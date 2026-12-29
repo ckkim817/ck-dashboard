@@ -1,0 +1,61 @@
+name: ci
+
+on:
+  # paths나 branches 조건을 두지 않습니다. 건너뛴 workflow의 필수 체크는 끝나지 않아 merge가 막힙니다.
+  pull_request:
+  # 따로 통과한 두 PR을 합치면 깨질 수 있으므로 merge된 main을 다시 확인합니다.
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  # 같은 PR에 다시 push하면 옛 실행을 취소합니다. main은 commit마다 따로 돕니다.
+  group: ci-${{ github.event_name }}-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    # 적어야 pipefail이 켜집니다.
+    shell: bash
+
+jobs:
+  ci:
+    # 필수 체크의 이름입니다. 바꾸면 ruleset도 고쳐야 합니다.
+    name: ci
+    # ubuntu-latest는 가리키는 버전이 바뀌므로 고정합니다.
+    runs-on: ubuntu-26.04
+    timeout-minutes: 10
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Node
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 26.15.0
+          package-manager-cache: false
+
+      # 보고서나 임시 파일은 harness/ 안에 만들지 않습니다. 그 안의 모든 파일을 읽는 시험이 있습니다.
+      - name: harness 시험
+        working-directory: harness
+        run: node --test --test-timeout=60000
+
+      # 하나씩 돌립니다. 동시에 돌리면 시간 제한이 있는 시험이 가끔 실패합니다.
+      - name: harness 커버리지
+        working-directory: harness
+        run: |
+          node --test --test-timeout=60000 --experimental-test-coverage --test-coverage-include='lib/**' --test-coverage-lines=85
+          node --test --test-timeout=60000 --experimental-test-coverage --test-coverage-include='lib/**' --test-coverage-include='dashboard/*.mjs' --test-coverage-lines=85
+          node --test --test-timeout=60000 --experimental-test-coverage --test-coverage-include='dashboard/public/js/core/**' --test-coverage-lines=90
+
+      # 앞의 시험이 실패해도 돌려서 한 번에 모든 실패를 봅니다.
+      - name: 스킬 검사
+        if: ${{ !cancelled() }}
+        run: |
+          node harness/bin/skills-ctl.mjs check
+          node harness/bin/skills-ctl.mjs check --dir .agents/skills
