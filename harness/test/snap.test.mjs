@@ -173,6 +173,8 @@ function workspace(t, { repo = true, ready = true, name = 'project' } = {}) {
     w.git(['init', '-q', '-b', 'main']);
     w.git(['config', 'user.name', 'demo']);
     w.git(['config', 'user.email', 'demo@example.com']);
+    // Otherwise git commit leaves a process behind that writes to .git while a test compares it.
+    w.git(['config', 'maintenance.auto', 'false']);
   }
   return w;
 }
