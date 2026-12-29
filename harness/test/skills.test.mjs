@@ -143,6 +143,7 @@ test('every kind of problem is reported with its file and line', async (t) => {
     'budget: lines': [{ 'a/SKILL.md': skillText('a', 'x\n'.repeat(96)) }, ['budget a/SKILL.md:101']],
     'budget: bytes': [{ 'a/SKILL.md': skillText('a', words(6000)) }, ['budget a/SKILL.md:1']],
     'budget: worker-rules is smaller': [{ 'worker-rules/SKILL.md': skillText('worker-rules', 'x\n'.repeat(46)) }, ['budget worker-rules/SKILL.md:51']],
+    'budget: worker-rules bytes': [{ 'worker-rules/SKILL.md': skillText('worker-rules', words(4700)) }, ['budget worker-rules/SKILL.md:1']],
     'budget: all descriptions': [
       Object.fromEntries(['a', 'b', 'c', 'd', 'e', 'f'].map((name) => [`${name}/SKILL.md`, skillText(name, '', `Use when ${words(251)}`)])),
       ['budget .:1'],

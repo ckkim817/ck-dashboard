@@ -1372,6 +1372,7 @@ const GUIDE_TEXTS = {
   'the way to HEAD': 'git symbolic-ref HEAD "$REF"',
   'the reset': 'git reset -q --mixed "$SHA"',
   'no backup': '백업이 아니다',
+  'the checkpoint of a worker': '규칙 13에 따라 위험한 단계 직전에만',
   'the cleaning delay': '`snap-ctl`을 전혀 실행하지 않으면 지워지지 않는다',
 };
 
@@ -1408,4 +1409,100 @@ test('AC33 the guide is complete, and a part that is missing is noticed', () => 
   assert.deepEqual(check(guide.replace('--dry-run', '--preview')), ['restore --preview']);
   assert.deepEqual(check(guide.replace('snap-ctl list', 'snap-ctl show')), ['snap-ctl show']);
   for (const [name, pattern] of Object.entries({ ...GUARDS, BANNED_PUNCT })) assert.doesNotMatch(guide, pattern, name);
+});
+
+// --- the checkpoint rule of worker-rules ------------------------------------------------------
+
+/** What rule 13 has to say, so that a worker neither overuses snap-ctl nor loses work with it. */
+const RULE_TEXTS = {
+  'own worktree': 'In a worktree only you edit',
+  before: 'before a risky step',
+  'on failure': 'instead of undoing it by hand',
+  'small edits': 'Not for small edits',
+  'read-only': 'never in a read-only task',
+  'git state': 'Commit, stage or switch branches only once the step works',
+  refused: '`git_state_changed` restored nothing',
+  'merge in progress': 'end any merge or rebase',
+  branch: 'return to the saved branch, add `--worktree-only`',
+  'git status': 'read `git status` before you commit',
+  dependencies: 'Reinstall changed `node_modules` after a restore',
+  expiry: 'Old snapshots expire',
+  fallback: 'No `snap-ctl`, or `save` fails: use plain git',
+};
+const RULE_COMMANDS = ["snap-ctl save --label '<step>'", 'snap-ctl restore <id>', 'snap-ctl list'];
+
+/** Where rule 13 is incomplete, dangerous or not what `snap-ctl --help` offers. */
+function checkpointProblems(skill, usage) {
+  const rule = /^13\. \*\*Checkpoints\.\*\* [^]*?(?=^\d+\. |^#|(?![^]))/m.exec(skill)?.[0] ?? '';
+  const synopsis = usage.split('\n\n')[0].split('\n');
+  const optionsOf = (name) => synopsis.filter((line) => line.includes(`snap-ctl ${name} `)).flatMap((line) => line.match(/--[a-z-]+/g) ?? []);
+  const problems = Object.entries(RULE_TEXTS).filter(([, text]) => !rule.includes(text)).map(([name]) => name);
+  const commands = [...rule.matchAll(/`(snap-ctl [^`]+)`/g)].map(([, command]) => command);
+  if (commands.join('\n') !== RULE_COMMANDS.join('\n')) problems.push('commands');
+  for (const command of commands) {
+    const [, name] = command.split(' ');
+    if (!synopsis.some((line) => line.includes(`snap-ctl ${name} `))) problems.push(`no command ${name}`);
+    for (const option of command.match(/--[a-z-]+/g) ?? []) if (!optionsOf(name).includes(option)) problems.push(`no option ${name} ${option}`);
+  }
+  if (!optionsOf('restore').includes('--worktree-only')) problems.push('no option restore --worktree-only');
+  if (/--(?:ignore-open-db|purge|hook)/.test(rule)) problems.push('dangerous option');
+  return problems;
+}
+
+test('rule 13 of worker-rules agrees with snap-ctl --help, and a part that is missing is noticed', () => {
+  const skill = readFileSync(path.join(ROOT, 'skills', 'worker-rules', 'SKILL.md'), 'utf8');
+  const usage = execFileSync(process.execPath, [CLI, '--help'], { encoding: 'utf8' });
+  const replaced = (text, from, to) => {
+    assert.ok(text.includes(from), `nothing to break: ${from}`);
+    return text.replace(from, to);
+  };
+  const inRule = (from, to) => checkpointProblems(replaced(skill, from, to), usage);
+  const inUsage = (from) => checkpointProblems(skill, replaced(usage, from, ''));
+  assert.deepEqual(checkpointProblems(skill, usage), []);
+  assert.equal(EXITS.git_state_changed, 3);
+  for (const [name, text] of Object.entries(RULE_TEXTS)) assert.deepEqual(inRule(text, ''), [name]);
+  assert.deepEqual(inRule('save --label', 'save --name'), ['commands', 'no option save --name']);
+  assert.deepEqual(inRule('snap-ctl list', 'snap-ctl show'), ['commands', 'no command show']);
+  assert.deepEqual(inUsage('[--label <text>]'), ['no option save --label']);
+  assert.deepEqual(inUsage('[--worktree-only]'), ['no option restore --worktree-only']);
+  for (const option of ['--ignore-open-db', '--purge', '--hook']) {
+    assert.deepEqual(inRule('add `--worktree-only`', `add \`--worktree-only\` or \`${option}\``), ['dangerous option']);
+  }
+});
+
+test('rule 13 of worker-rules brings the files back in a linked worktree and leaves commits and staged changes alone', async (t) => {
+  const w = workspace(t);
+  w.write('.gitignore', '.env\n*.db\n');
+  w.write('a.txt', 'old\n');
+  w.commit();
+  const linked = path.join(w.base, 'linked');
+  w.git(['worktree', 'add', '-q', '-b', 'topic', linked]);
+  const put = (file, content) => writeFileSync(path.join(linked, file), content);
+  const git = (...args) => w.git(args, linked);
+  const inFolder = () => dump(linked, { skip: ['.git'] });
+  const inGit = () => ({ head: git('rev-parse', 'HEAD'), branch: git('symbolic-ref', 'HEAD'), index: git('ls-files', '--stage') });
+  const breakFiles = () => {
+    for (const file of ['a.txt', '.env', 'local.db', 'new.txt']) put(file, 'broken\n');
+    rmSync(path.join(linked, 'notes.txt'));
+  };
+  put('.env', 'A=1\n');
+  put('local.db', 'rows\n');
+  put('notes.txt', 'untracked\n');
+  const saved = inFolder();
+  const { id } = await w.ok(['save', '--label', 'before the refactor'], { cwd: linked });
+
+  breakFiles();
+  await w.ok(['restore', id], { cwd: linked });
+  assert.deepEqual(inFolder(), saved);
+
+  breakFiles();
+  git('add', 'a.txt');
+  git('commit', '-q', '-m', 'half done');
+  put('a.txt', 'staged\n');
+  git('add', 'a.txt');
+  const [failed, state] = [inFolder(), inGit()];
+  await w.fails(['restore', id], 'git_state_changed', { cwd: linked });
+  assert.deepEqual([inFolder(), inGit()], [failed, state]);
+  await w.ok(['restore', id, '--worktree-only'], { cwd: linked });
+  assert.deepEqual([inFolder(), inGit()], [saved, state]);
 });
