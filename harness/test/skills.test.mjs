@@ -233,6 +233,19 @@ test('each public guard catches its example and lets harmless text pass', () => 
   }
 });
 
+test('an address in a reserved domain is harmless, and one that only looks reserved is not', () => {
+  // Joined, so that this file passes the guard it tests.
+  const at = (domain) => ['someone', domain].join('@');
+  for (const end of ['', '.']) {
+    for (const domain of ['example.com', 'example.invalid', 'mail.example.invalid', 'a.test', 'x.example']) {
+      assert.doesNotMatch(`${at(domain)}${end}`, GUARDS.email, domain);
+    }
+    for (const domain of ['corp.example.net', 'evil.test.com', 'invalid.com', 'x.invalid.io', 'x.test-corp.com']) {
+      assert.match(`${at(domain)}${end}`, GUARDS.email, domain);
+    }
+  }
+});
+
 test('vendor terms and banned punctuation are recognised', () => {
   for (const text of ['subagent_type', 'the Task tool', 'mcp__x', `claude-${'opus-5'}`, 'gpt-5', '.cursor/rules']) assert.match(text, VENDOR);
   for (const text of ['claude -p', '.claude/skills', 'the task tools', 'gemini']) assert.doesNotMatch(text, VENDOR);
