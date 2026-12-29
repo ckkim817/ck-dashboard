@@ -4,6 +4,7 @@
 
 - **스킬**: `worker-rules`를 먼저 불러오고, Linear 이슈 작업이면 `issue-worker-protocol`도 불러온다. 목록에 없으면 `harness/skills/<name>/SKILL.md`를 읽는다.
 - **런타임**: Node 26+, ESM(`.mjs`), npm 의존성 0개. `dependencies`와 `devDependencies`를 추가하지 않는다.
+- **예외**: `prototype-lab/`은 버릴 랩이라 의존성 0 규칙의 예외다. 실행과 검사는 그 폴더의 `README.md`에 있다.
 - **테스트**: `cd harness && node --test`
 - **Coverage**: `cd harness && node --test --experimental-test-coverage --test-coverage-include='lib/**' --test-coverage-lines=85`
 - **스킬 검사**: `harness/skills/`를 고쳤으면 `node harness/bin/skills-ctl.mjs check`도, `.agents/skills/`를 고쳤으면 `node harness/bin/skills-ctl.mjs check --dir .agents/skills`도 통과시킨다.

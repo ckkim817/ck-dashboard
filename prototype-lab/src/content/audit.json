@@ -1,0 +1,317 @@
+{
+ "at": "2026-12-26",
+ "control": [
+  {
+   "no": 1,
+   "pass": false,
+   "seen": "제목 하나만 감싼 상자 8개"
+  },
+  {
+   "no": 2,
+   "pass": false,
+   "seen": "옆에 붙은 띠 0개, nav와 aside 1개"
+  },
+  {
+   "no": 3,
+   "pass": false,
+   "seen": "위쪽 숫자 줄 2개, header와 입력 18개"
+  },
+  {
+   "no": 4,
+   "pass": false,
+   "seen": "줄 맞춘 같은 칸 100%"
+  },
+  {
+   "no": 5,
+   "pass": false,
+   "seen": "겹쳐 뜨는 요소 9개"
+  },
+  {
+   "no": 6,
+   "pass": false,
+   "seen": "상태 낱말 15개, 알약 32개, 막대와 범례 19개"
+  },
+  {
+   "no": 7,
+   "pass": false,
+   "seen": "화살촉 0개, 제 선을 가진 의존성 7/7"
+  },
+  {
+   "no": 8,
+   "pass": false,
+   "seen": "채도 없는 pixel 99%, 바탕 채도 0.000"
+  },
+  {
+   "no": 9,
+   "pass": false,
+   "seen": "가장 큰 글자 15px, 가장 작은 것의 1.4배, system-ui와 ui-monospace"
+  },
+  {
+   "no": 10,
+   "pass": false,
+   "seen": "3초에 바뀐 pixel 0.00%, 끌면 딸린 이슈 0/2이 다음 frame에 반응, 여는 데 120ms"
+  }
+ ],
+ "worlds": {
+  "sentence": [
+   {
+    "no": 1,
+    "pass": true,
+    "seen": "제목 하나만 감싼 상자 0개"
+   },
+   {
+    "no": 2,
+    "pass": true,
+    "seen": "옆에 붙은 띠 0개, nav와 aside 0개"
+   },
+   {
+    "no": 3,
+    "pass": true,
+    "seen": "위쪽 숫자 줄 0개, header와 입력 0개"
+   },
+   {
+    "no": 4,
+    "pass": true,
+    "seen": "줄 맞춘 같은 칸 17%"
+   },
+   {
+    "no": 5,
+    "pass": true,
+    "seen": "겹쳐 뜨는 요소 0개"
+   },
+   {
+    "no": 6,
+    "pass": true,
+    "seen": "상태 낱말 0개, 알약 0개, 막대와 범례 0개"
+   },
+   {
+    "no": 7,
+    "pass": true,
+    "seen": "화살촉 0개, 제 선을 가진 의존성 0/12"
+   },
+   {
+    "no": 8,
+    "pass": true,
+    "seen": "채도 없는 pixel 0.40%, 바탕 채도 0.071"
+   },
+   {
+    "no": 9,
+    "pass": true,
+    "seen": "가장 큰 글자 272px, 가장 작은 것의 5.0배, Hahmlet Variable"
+   },
+   {
+    "no": 10,
+    "pass": true,
+    "seen": "3초에 바뀐 pixel 0.20%, 끌면 딸린 이슈 2/2이 다음 frame에 반응, 여는 데 1109ms"
+   }
+  ],
+  "press": [
+   {
+    "no": 1,
+    "pass": true,
+    "seen": "제목 하나만 감싼 상자 0개"
+   },
+   {
+    "no": 2,
+    "pass": true,
+    "seen": "옆에 붙은 띠 0개, nav와 aside 0개"
+   },
+   {
+    "no": 3,
+    "pass": true,
+    "seen": "위쪽 숫자 줄 0개, header와 입력 0개"
+   },
+   {
+    "no": 4,
+    "pass": true,
+    "seen": "줄 맞춘 같은 칸 0%"
+   },
+   {
+    "no": 5,
+    "pass": true,
+    "seen": "겹쳐 뜨는 요소 0개"
+   },
+   {
+    "no": 6,
+    "pass": true,
+    "seen": "상태 낱말 0개, 알약 0개, 막대와 범례 0개"
+   },
+   {
+    "no": 7,
+    "pass": true,
+    "seen": "화살촉 0개, 제 선을 가진 의존성 0/12"
+   },
+   {
+    "no": 8,
+    "pass": true,
+    "seen": "채도 없는 pixel 14%, 바탕 채도 0.211"
+   },
+   {
+    "no": 9,
+    "pass": true,
+    "seen": "가장 큰 글자 332px, 가장 작은 것의 13.0배, Gasoek One와 Do Hyeon"
+   },
+   {
+    "no": 10,
+    "pass": true,
+    "seen": "3초에 바뀐 pixel 1%, 끌면 딸린 이슈 2/2이 다음 frame에 반응, 여는 데 740ms"
+   }
+  ],
+  "dial": [
+   {
+    "no": 1,
+    "pass": true,
+    "seen": "제목 하나만 감싼 상자 0개"
+   },
+   {
+    "no": 2,
+    "pass": true,
+    "seen": "옆에 붙은 띠 0개, nav와 aside 0개"
+   },
+   {
+    "no": 3,
+    "pass": true,
+    "seen": "위쪽 숫자 줄 0개, header와 입력 0개"
+   },
+   {
+    "no": 4,
+    "pass": true,
+    "seen": "줄 맞춘 같은 칸 0%"
+   },
+   {
+    "no": 5,
+    "pass": true,
+    "seen": "겹쳐 뜨는 요소 0개"
+   },
+   {
+    "no": 6,
+    "pass": true,
+    "seen": "상태 낱말 0개, 알약 0개, 막대와 범례 0개"
+   },
+   {
+    "no": 7,
+    "pass": true,
+    "seen": "화살촉 0개, 제 선을 가진 의존성 0/12"
+   },
+   {
+    "no": 8,
+    "pass": true,
+    "seen": "채도 없는 pixel 3%, 바탕 채도 0.224"
+   },
+   {
+    "no": 9,
+    "pass": true,
+    "seen": "가장 큰 글자 236px, 가장 작은 것의 11.2배, Orbit"
+   },
+   {
+    "no": 10,
+    "pass": true,
+    "seen": "3초에 바뀐 pixel 0.10%, 끌면 딸린 이슈 2/2이 다음 frame에 반응, 여는 데 769ms"
+   }
+  ],
+  "paddy": [
+   {
+    "no": 1,
+    "pass": true,
+    "seen": "제목 하나만 감싼 상자 0개"
+   },
+   {
+    "no": 2,
+    "pass": true,
+    "seen": "옆에 붙은 띠 0개, nav와 aside 0개"
+   },
+   {
+    "no": 3,
+    "pass": true,
+    "seen": "위쪽 숫자 줄 0개, header와 입력 0개"
+   },
+   {
+    "no": 4,
+    "pass": true,
+    "seen": "줄 맞춘 같은 칸 0%"
+   },
+   {
+    "no": 5,
+    "pass": true,
+    "seen": "겹쳐 뜨는 요소 0개"
+   },
+   {
+    "no": 6,
+    "pass": true,
+    "seen": "상태 낱말 0개, 알약 0개, 막대와 범례 0개"
+   },
+   {
+    "no": 7,
+    "pass": true,
+    "seen": "화살촉 0개, 제 선을 가진 의존성 0/12"
+   },
+   {
+    "no": 8,
+    "pass": true,
+    "seen": "채도 없는 pixel 17%, 바탕 채도 0.164"
+   },
+   {
+    "no": 9,
+    "pass": true,
+    "seen": "가장 큰 글자 132px, 가장 작은 것의 4.4배, Gowun Dodum"
+   },
+   {
+    "no": 10,
+    "pass": true,
+    "seen": "3초에 바뀐 pixel 0.03%, 끌면 딸린 이슈 2/2이 다음 frame에 반응, 여는 데 816ms"
+   }
+  ],
+  "sun": [
+   {
+    "no": 1,
+    "pass": true,
+    "seen": "제목 하나만 감싼 상자 0개"
+   },
+   {
+    "no": 2,
+    "pass": true,
+    "seen": "옆에 붙은 띠 0개, nav와 aside 0개"
+   },
+   {
+    "no": 3,
+    "pass": true,
+    "seen": "위쪽 숫자 줄 0개, header와 입력 0개"
+   },
+   {
+    "no": 4,
+    "pass": true,
+    "seen": "줄 맞춘 같은 칸 0%"
+   },
+   {
+    "no": 5,
+    "pass": true,
+    "seen": "겹쳐 뜨는 요소 0개"
+   },
+   {
+    "no": 6,
+    "pass": true,
+    "seen": "상태 낱말 0개, 알약 0개, 막대와 범례 0개"
+   },
+   {
+    "no": 7,
+    "pass": true,
+    "seen": "화살촉 0개, 제 선을 가진 의존성 0/12"
+   },
+   {
+    "no": 8,
+    "pass": true,
+    "seen": "채도 없는 pixel 10%, 바탕 채도 0.100"
+   },
+   {
+    "no": 9,
+    "pass": true,
+    "seen": "가장 큰 글자 273px, 가장 작은 것의 6.8배, Black Han Sans"
+   },
+   {
+    "no": 10,
+    "pass": true,
+    "seen": "3초에 바뀐 pixel 0.66%, 끌면 딸린 이슈 2/2이 다음 frame에 반응, 여는 데 2967ms"
+   }
+  ]
+ }
+}

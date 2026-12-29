@@ -1,0 +1,44 @@
+/* The page itself. Every world brings its own look and draws only inside its stage. */
+html, body {
+  height: 100%;
+  margin: 0;
+  overflow: hidden;
+}
+
+#world {
+  position: fixed;
+  inset: 0;
+  overflow: clip;
+  transition: background-color .24s linear;
+  user-select: none;
+  -webkit-user-select: none;
+  touch-action: none;
+}
+
+#world > .stage {
+  position: absolute;
+  inset: 0;
+}
+
+#lab {
+  position: fixed;
+  inset: 0;
+  z-index: 1;
+  pointer-events: none;
+}
+
+/* Reduced motion: one picture gives way to the next, nothing moves. The hand is still over the world while it happens. */
+@media (prefers-reduced-motion: reduce) {
+  #world {
+    transition-duration: 120ms;
+  }
+}
+
+::view-transition {
+  pointer-events: none;
+}
+
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation-duration: 120ms;
+}
