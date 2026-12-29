@@ -9,7 +9,7 @@ Claude Code의 `/rewind`는 Edit이나 Write로 고친 파일만 되돌리고, B
 | 방금 한 작업을 취소한다. 코드, untracked 파일, `.env`, 로컬 SQLite DB가 대상이다 | `snap-ctl` |
 | 에이전트와 나눈 대화도 함께 되돌린다 | `snap-ctl` 다음에 `/rewind` |
 | 의존성 업그레이드나 로컬 DB migration 전이라 `node_modules`까지 되돌려야 한다 | APFS 폴더 복제 (macOS) |
-| Orca 워커가 혼자 쓰는 child worktree에서 작업이 잘못됐다 | worktree를 버리거나 base로 되돌린다 |
+| Orca 워커가 혼자 쓰는 worktree에서 위험한 단계가 잘못됐다 | 워커가 그 단계 직전에 저장한 `snap-ctl` snapshot으로 되돌린다. 작업 전체를 버릴 때는 worktree를 버리거나 base로 되돌린다 |
 
 `snap-ctl`은 편의 기능이며 백업이 아니다. 저장한 내용은 며칠 뒤 지워진다.
 
@@ -52,7 +52,7 @@ snap-ctl restore <id>
 - **처음 한 번은 직접 실행**: macOS에서는 첫 `snap-ctl save`가 저장 위치를 Time Machine에서 제외하느라 10초쯤 걸린다. hook을 연결하기 전에 터미널에서 한 번 실행해 둔다.
 - **실패하면**: 저장에 실패해도 대화는 계속된다. 화면에 hook 실패 알림이 나오면 그 turn은 되돌릴 수 없다. 저장 없이는 진행하지 않으려는 사람만 `"onFailure": "block"`으로 바꾼다.
 - **git worktree**: main 체크아웃에 둔 hook은 연결된 worktree의 세션에서도 실행된다. `--skip-worktrees`는 그때 아무것도 하지 않는다. worktree에서 직접 대화하며 작업하면 이 옵션을 뺀다.
-- **Orca 워커의 worktree**: 기본으로 쓰지 않는다. 로컬 DB나 ignored fixture가 있는 프로젝트에서만 골라 쓴다.
+- **Orca 워커의 worktree**: hook은 연결하지 않는다. 대신 워커가 `worker-rules` 스킬의 규칙 13에 따라 위험한 단계 직전에만 `snap-ctl save --label`을 직접 실행하고, 실패하면 `snap-ctl restore <id>`로 되돌린다. `--skip-worktrees`는 hook에만 적용되므로 직접 실행한 저장을 막지 않는다.
 - **`PreToolUse(Bash)`에 `"onFailure": "block"`으로 연결하지 않는다**: 모든 Bash 호출이 저장을 기다리고, 락이나 디스크 문제 한 번이 정상적인 명령을 막는다.
 
 ## /rewind와 함께 쓰기

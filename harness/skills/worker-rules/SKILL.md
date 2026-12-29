@@ -34,3 +34,8 @@ description: "Conduct rules for any dispatched Orca worker: scope, autonomy, pro
     - Fix variants of the same cause to the end. New rules, test worlds or layer re-runs are follow-ups. Keep your first snapshot of other layers.
     - Cache old-code results by input hash. Split scripts to skip unchanged steps.
     - Between fix rounds, report the delta only, up to 10 KB.
+13. **Checkpoints.** In a worktree only you edit, run `snap-ctl save --label '<step>'` before a risky step: wide refactor, experiment, or schema, config, dependency, `.env` or local DB change. If it fails, run `snap-ctl restore <id>` (`snap-ctl list` shows IDs) instead of undoing it by hand.
+    - Not for small edits, never in a read-only task.
+    - Commit, stage or switch branches only once the step works. `git_state_changed` restored nothing: end any merge or rebase, return to the saved branch, add `--worktree-only`. Commits and index stay: read `git status` before you commit.
+    - Reinstall changed `node_modules` after a restore. Old snapshots expire.
+    - No `snap-ctl`, or `save` fails: use plain git.

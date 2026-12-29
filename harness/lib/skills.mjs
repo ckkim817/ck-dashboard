@@ -24,7 +24,7 @@ export class SkillsError extends Error {
 
 export const BUDGETS = {
   default: { lines: 100, bytes: 6000 },
-  'worker-rules': { lines: 50, bytes: 4000 },
+  'worker-rules': { lines: 50, bytes: 4700 },
 };
 export const DESCRIPTION = { min: 60, max: 280, total: 1500 };
 
