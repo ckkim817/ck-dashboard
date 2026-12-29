@@ -11,6 +11,8 @@ lib/routing.mjs        complexity and domain -> agent, model, effort            
 lib/orca.mjs           the only module that starts the Orca CLI
 lib/sync.mjs           fetch and assemble Snapshot v1 and the workspace overview
 lib/mutations.mjs      create roadmaps and issues, edit metadata and dependencies
+lib/loop.mjs           review comments -> fix, relay to a new worker, or ask the owner  (pure)
+lib/pr-check.mjs       rules for PR text, commits and added lines                   (pure)
 lib/skills.mjs         check the agent skills and install them for every agent
 lib/slot-lock.mjs      slots that limit how many heavy commands run at once
 lib/snap.mjs           save a working folder without a commit and put it back
@@ -34,6 +36,8 @@ roadmap-ctl ready --parent DEMO-1 --json        # what to dispatch, with model r
 roadmap-ctl issue create --parent DEMO-1 --title "Add login" --lane API --complexity medium --blocked-by DEMO-2
 roadmap-ctl meta set DEMO-3 phase=implementing
 roadmap-ctl dep add DEMO-4 --blocked-by DEMO-3  # refuses dependency cycles
+roadmap-ctl loop DEMO-3                         # what to do after a review
+roadmap-ctl pr check 12                         # rules for the PR text, the commits and the added lines
 roadmap-ctl --help                              # every command and option
 ```
 
@@ -55,6 +59,41 @@ With `--json`, stdout is exactly one document: `{ "ok": true, "result": … }` o
 | `ROADMAP_DASHBOARD_PORT` | Dashboard port, default 4321 |
 | `ROADMAP_HARNESS_STATE_DIR` | Dashboard state and log, default `~/.local/state/roadmap-harness` |
 | `ORCA_BOTS_DIR` | Bot folders, default `~/.orca/bots` |
+
+## Reviews and pull requests
+
+Both commands only read. They change nothing in Linear, git or GitHub.
+
+```sh
+roadmap-ctl loop DEMO-3
+roadmap-ctl pr check 12
+roadmap-ctl pr check --title "feat: 로그인 추가 (DEMO-3)" --body-file body.md   # before the push; `-` reads stdin
+```
+
+`loop` counts the `Verdict:` comments of the issue and prints one action with its steps. A spec review and a code review are separate loops,
+a `pass` ends a loop, and two reviews of the same `Head:` or `Reviewed:` count once.
+
+| Action | When |
+| -- | -- |
+| `none` | No review yet, or the newest one is a `pass` |
+| `fix` | A `fail`: the worker who did the work corrects it |
+| `relay` | The second `fail` in a row, and `Repeated:` lists the numbers of findings that are still there: one new worker takes over |
+| `upgrade` | The second `fail` in a row of a `low` issue |
+| `ask-owner` | The third `fail` in a row |
+| `unreadable` | The newest review lacks a clear `Verdict:`, `Mode:`, or `Head:` or `Reviewed:` line |
+
+It exits with 0 for every action, and with 3 (`comments_incomplete`) when Orca did not return every comment in full. The result has `identifier`,
+`complexity`, `mode`, `fails`, `action`, `last`, `reviews` and `steps`.
+
+`pr check` decides the mechanical part of rules 9 to 11 of the `worker-rules` skill. It looks at `merge-base(base, head)..head`. The base is
+the base branch of the PR on `origin`, or `origin/main`, and `--base` and `--head` replace either end. It fetches nothing, so the commits must
+be in the clone.
+
+- Home paths, addresses, secrets and Orca ids are searched in every commit, because a pushed commit stays public even when a later one removes
+  the line. Banned punctuation counts only in the final diff.
+- The output names the place and the rule, never the value it found.
+- Exit code 0 means no problem, 1 (`command_failed`) that git or `gh` failed, 2 wrong usage, and 3 (`pr_check_failed`) that there are problems, in
+  `error.data.problems` with `--json`, or no commits.
 
 ## slot-lock
 

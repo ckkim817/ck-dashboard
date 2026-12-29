@@ -2,7 +2,7 @@
 // roadmap-ctl: maps arguments to the libraries in ../lib and formats their results.
 // stdout carries the result (one JSON document with --json); warnings and errors go to stderr.
 
-import { spawn } from 'node:child_process';
+import { execFile, spawn } from 'node:child_process';
 import { existsSync, realpathSync } from 'node:fs';
 import { copyFile, lstat, mkdir, open, readFile, realpath, rename, rm, stat, symlink, writeFile } from 'node:fs/promises';
 import os from 'node:os';
@@ -11,9 +11,11 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 
+import { readLoop, stepsFor } from '../lib/loop.mjs';
 import * as mutationsModule from '../lib/mutations.mjs';
 import { createOrcaClient } from '../lib/orca.mjs';
-import { ISSUE_KEY_RE, parseMetaValue } from '../lib/roadmap-meta.mjs';
+import { addedLines, checkPr } from '../lib/pr-check.mjs';
+import { ISSUE_KEY_RE, normalizeMeta, parseMetaValue, parseRoadmapMeta } from '../lib/roadmap-meta.mjs';
 import { ORCHESTRATOR, POLICY, workerStartFlags } from '../lib/routing.mjs';
 import { RoadmapError, SCHEMA_VERSION, fetchRoadmapSnapshot } from '../lib/sync.mjs';
 
@@ -24,6 +26,10 @@ const USAGE = `Usage: roadmap-ctl <command> [options]
 
   status   [scope] [--no-orca]              Roadmap, lanes, ready issues and waves
   ready    [scope]                          Issues that can be dispatched now, with model routing
+  loop <KEY>                                What to do after a review: fix, relay, upgrade or ask the owner
+  pr check <n> [--base <ref>] [--head <ref>]
+  pr check --title <t> --body-file <path|-> [--base <ref>] [--head <ref>]
+                                            Rules for the PR text, the commits and the added lines
   roadmap create --title <t> [--team <KEY>] [--lanes <a,b,c>] [--repo <name>] [--summary <s>]
   issue create --parent <KEY> --title <t> [--lane <l>] [--code <c>] [--complexity low|medium|high]
       [--domain <d>] [--summary <s>] [--phase <p>] [--tentative] [--blocked-by <KEY>]...
@@ -47,7 +53,7 @@ Exit codes: 0 success, 1 failure, 2 usage error, 3 precondition not met or refus
 const USAGE_CODES = new Set(['usage', 'invalid_argument', 'scope_required', 'ambiguous_workspace', 'invalid_meta_value']);
 const REFUSED_CODES = new Set([
   'not_found', 'would_create_cycle', 'cycle_check_incomplete', 'dashboard_not_installed', 'port_in_use',
-  'dashboard_pid_mismatch', 'bot_not_found', 'soul_not_found', 'install_conflict',
+  'dashboard_pid_mismatch', 'bot_not_found', 'soul_not_found', 'install_conflict', 'comments_incomplete', 'pr_check_failed',
 ]);
 
 const usageError = (message) => new RoadmapError('usage', message);
@@ -158,6 +164,94 @@ function formatReady(report) {
     lines.push(`Blocked: ${issue.identifier} <- ${issue.unmetHardDeps.join(', ')}${issue.inCycle ? ' (cycle)' : ''}`);
   }
   return lines.join('\n');
+}
+
+// ---------------------------------------------------------------------------------------------
+// Reviews and pull requests: loop, pr check. Both only read.
+// ---------------------------------------------------------------------------------------------
+
+async function readIssueLoop({ values, positionals: [id, ...rest] }, ctx) {
+  if (id === undefined || rest.length) throw usageError('loop needs exactly one issue key');
+  if (!ISSUE_KEY_RE.test(id)) throw invalidArgument(`expected an issue key such as DEMO-3, got ${JSON.stringify(id)}`);
+  const { issue, comments, meta } = await ctx.orca().getIssue(id, { workspace: workspaceOf(values, ctx), comments: true });
+  // Without every comment in full, a fail or the pass that ended the loop could be missing.
+  const isList = Array.isArray(comments);
+  const truncated = isList ? comments.filter((comment) => comment.bodyTruncated).map((comment) => comment.id) : [];
+  if (!isList || meta?.partial || meta?.sections?.comments?.hasMore || truncated.length) {
+    const advice = truncated.length ? `ask the author to split what is too long for Orca: ${truncated.join(', ')}` : 'count the verdicts by hand';
+    throw new RoadmapError('comments_incomplete', `Orca did not return every comment of ${id} in full; ${advice}`, { truncated });
+  }
+  const { complexity } = normalizeMeta(parseRoadmapMeta(issue.description).meta);
+  const loop = readLoop(comments, { complexity });
+  return { identifier: issue.identifier, complexity, ...loop, steps: stepsFor(loop) };
+}
+
+function formatLoop({ identifier, mode, fails, action, last, steps }) {
+  const lines = [`${identifier}: ${action}`];
+  if (last?.readable) lines.push(`Newest review: ${mode} ${last.verdict}, ${fails} in a row, of ${last.of}`);
+  lines.push(...steps.map((step, index) => `${index + 1}. ${step}`));
+  return lines.map(clean).join('\n');
+}
+
+/** Runs git or gh without a shell and returns stdout. GIT_* could point git at another repository or change its output. */
+function readFrom(command, args, ctx) {
+  const env = Object.fromEntries(Object.entries(ctx.env).filter(([name]) => !name.startsWith('GIT_')));
+  return new Promise((resolve, reject) => {
+    ctx.execFile(command, args, { env, encoding: 'utf8', maxBuffer: 512 * 1024 * 1024 }, (error, stdout, stderr) => {
+      if (error) reject(new RoadmapError('command_failed', `${command} failed: ${(stderr || error.message).trim().slice(0, 500)}`));
+      else resolve(stdout);
+    });
+  });
+}
+
+async function readPullRequest({ values, positionals: [number, ...rest] }, ctx) {
+  const texts = [values.title, values['body-file']].filter((value) => value !== undefined);
+  const wellFormed = number === undefined ? texts.length === 2 : texts.length === 0 && /^[1-9]\d*$/.test(number);
+  if (!wellFormed || rest.length) throw usageError('pr check needs either a PR number, or --title together with --body-file');
+  if (number === undefined) {
+    return { title: values.title, body: await readBody(values['body-file'], ctx), isDraft: false, baseRefName: 'main', headRefOid: 'HEAD' };
+  }
+  const answer = await readFrom('gh', ['pr', 'view', number, '--json', 'title,body,isDraft,baseRefName,headRefOid'], ctx);
+  try {
+    return JSON.parse(answer);
+  } catch {
+    // The message of a SyntaxError quotes the text, which is not checked yet.
+    throw new RoadmapError('command_failed', `gh did not answer with JSON for PR ${number}`);
+  }
+}
+
+async function checkPullRequest(args, ctx) {
+  const { title, body, isDraft, baseRefName, headRefOid } = await readPullRequest(args, ctx);
+  const git = (...gitArgs) => readFrom('git', gitArgs, ctx);
+  const commitOf = async (ref) => {
+    try {
+      return (await git('rev-parse', '--verify', '--end-of-options', `${ref}^{commit}`)).trim();
+    } catch (error) {
+      throw new RoadmapError(error.code, `cannot read the commit ${ref}; fetch it if this clone does not have it. ${error.message}`);
+    }
+  };
+  // A personal attributes file could mark files as binary, and their lines would not be checked.
+  const linesBetween = async (from, to) => addedLines(await git('-c', 'core.quotePath=false', '-c', 'core.attributesFile=/dev/null',
+    'diff-tree', '-r', '-p', '-U0', '--no-renames', '--no-ext-diff', '--no-textconv', from, to));
+
+  const head = await commitOf(args.values.head ?? headRefOid);
+  const base = (await git('merge-base', await commitOf(args.values.base ?? `origin/${baseRefName}`), head)).trim();
+  const log = await git('log', '-z', '--no-show-signature', '--encoding=UTF-8', '--format=%H%n%ae%n%ce%n%B', `${base}..${head}`);
+  const commits = [];
+  for (const entry of log.split('\0').filter(Boolean)) {
+    const [sha, author, committer, ...message] = entry.split('\n');
+    // The first parent also for a merge commit, so that lines written while solving a conflict are seen.
+    const added = await linesBetween(`${sha}^1`, sha);
+    commits.push({ sha, subject: message[0], message: message.join('\n'), emails: [author, committer], added });
+  }
+  if (!commits.length) throw new RoadmapError('pr_check_failed', 'there is no commit between the base and the head', { base, head, problems: [] });
+
+  const problems = checkPr({ title, body, draft: isDraft, commits, added: await linesBetween(base, head) });
+  if (problems.length) {
+    for (const { code, where, message } of problems) ctx.warn(`${where}: ${message} [${code}]`);
+    throw new RoadmapError('pr_check_failed', `${problems.length} problem(s) in the PR text, the commits or the added lines`, { base, head, problems });
+  }
+  return { base, head, commits: commits.length, problems };
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -574,6 +668,11 @@ const dependencyOptions = { ...WORKSPACE, 'blocked-by': text, blocks: text, rela
 const COMMANDS = {
   status: { options: { ...SCOPE, 'no-orca': flag }, run: ({ values }, ctx) => readSnapshot(values, ctx), format: formatStatus },
   ready: { options: SCOPE, run: async ({ values }, ctx) => toReadyReport(await readSnapshot(values, ctx)), format: formatReady },
+  loop: { options: WORKSPACE, positionals: true, run: readIssueLoop, format: formatLoop },
+  'pr check': {
+    options: { title: text, 'body-file': text, base: text, head: text }, positionals: true, run: checkPullRequest,
+    format: ({ head, commits }) => `ok: ${commits} commit(s) up to ${head}`,
+  },
   'roadmap create': {
     options: { ...WORKSPACE, title: text, team: text, lanes: text, repo: text, summary: text },
     run: createRoadmap,
@@ -661,6 +760,7 @@ export async function main(argv, deps = {}) {
     mutations: deps.mutations ?? mutationsModule,
     now: deps.now ?? (() => new Date()),
     spawn: deps.spawn ?? spawn,
+    execFile: deps.execFile ?? execFile,
     fetch: deps.fetch ?? fetch,
     kill: deps.kill ?? ((pid, signal) => process.kill(pid, signal)),
     openUrl: deps.openUrl ?? openUrl,

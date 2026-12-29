@@ -59,7 +59,7 @@ You coordinate; Orca workers do the repo work. See `roadmap-ctl --help`.
    | Feedback and optimization | Neon | medium | high | xhigh |
 
    `worker-start` refuses `--effort xhigh` for Neon. Append `-xhigh` to the model ID and leave out `--effort`; the receipt must show effort `xhigh`. Your own effort stays `high`.
-8. **Loops.** One reviewer who did not write the work. Findings go to the worker who did, the fix back to the same reviewer. Only a long loop compacted several times may change sessions, with a handover file in `/tmp/`. Take only suggestions inside the AC. After three `fail` verdicts in one loop, ask the owner.
+8. **Loops.** One reviewer who did not write the work. After each `fail`, do what `roadmap-ctl loop DEMO-3` prints: findings go to the worker who did, to one new worker or, after three in a row, to the owner. The fix goes back to the same reviewer. Take only suggestions inside the AC.
 
    During stage 3, not before, draft the stage 4 task from the final AC. On `worker_done`, add PR URL and head SHA and dispatch.
 9. **Stacks.** An issue whose parent only waits for the merge is not `dispatchable`, but you may start it with the `stacked-pr` skill; say so in the task.
@@ -71,12 +71,12 @@ You coordinate; Orca workers do the repo work. See `roadmap-ctl --help`.
 
 ## Wrap up
 
-12. **Before the merge.** Run `roadmap-ctl meta set DEMO-3 phase=verifying --unset badge`, tick the passed AC, add results and the PR link to the last section, tell the owner.
+12. **Before the merge.** Run `roadmap-ctl pr check <n>` and `roadmap-ctl meta set DEMO-3 phase=verifying --unset badge`, tick the passed AC, add results and the PR link to the last section, tell the owner.
 13. **Merge only when the owner says so.** One approved exception: merge and deploy a `low` issue yourself once stage 4 passed at the current head, that head contains the latest base, and CI and the pre-merge gate, if any, are green. `medium` and `high` always wait. Squash with your own text, so GitHub adds no trailer:
 
     ```sh
     gh pr merge <n> --squash --match-head-commit <reviewed SHA> --subject '<PR title> (#<n>)' --body-file <file>
     ```
 
-14. **After the merge,** in order: run, tick and record the post-merge AC, set the state to `Done`, restack waiting children, remove the worktree, go to 5. If one fails, the issue stays open.
+14. **After the merge,** in order: run, tick and record the post-merge AC, set the state to `Done`, restack waiting children, remove its worktrees, go to 5. If one fails, the issue stays open.
 15. **Your own text** follows rules 9 to 11 of the `worker-rules` skill.

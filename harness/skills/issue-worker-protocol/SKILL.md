@@ -39,7 +39,7 @@ This adds the Linear steps to the `worker-rules` skill, which you load first. Re
 ## Hand in code
 
 6. **Prove every AC** on the commit you hand in. List each AC with its command and result. Write `not-run` with the reason when you could not run one.
-7. **Read your whole diff** against the base before you push. Look for files outside the spec and for anything a public repo must not contain.
+7. **Read your whole diff** against the base before you push. Look for files outside the spec and for anything a public repo must not contain. Then `roadmap-ctl pr check --title <title> --body-file <file>` must exit 0: a pushed commit stays public.
 8. **Own your PR until it is `verified`.** Attach it with `orca linear attach DEMO-3 --url <PR url>`. Verified means: the head is pushed, it has no conflict with its base, checks are green (or the full tests pass locally at that head when the repo has no CI), every blocking finding is closed, and the PR body describes the final diff.
 9. **Answer each blocking finding by its number:** fixed, with the commit, or wrong, with evidence. Never skip one in silence. Say which suggestions you took.
 
