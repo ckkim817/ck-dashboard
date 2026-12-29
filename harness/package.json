@@ -10,7 +10,8 @@
   "bin": {
     "roadmap-ctl": "bin/roadmap-ctl.mjs",
     "skills-ctl": "bin/skills-ctl.mjs",
-    "slot-lock": "bin/slot-lock.mjs"
+    "slot-lock": "bin/slot-lock.mjs",
+    "snap-ctl": "bin/snap-ctl.mjs"
   },
   "scripts": {
     "test": "node --test"

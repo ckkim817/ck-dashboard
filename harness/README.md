@@ -2,7 +2,7 @@
 
 Reads a roadmap from Linear through the Orca CLI, turns it into a dependency graph, and answers two questions:
 what does the roadmap look like, and which issues can be worked on now. Node 26+, no npm dependencies.
-`roadmap-ctl`, `skills-ctl` and `slot-lock` share one runtime, use only `node:*` APIs, and move to Bun together.
+`roadmap-ctl`, `skills-ctl`, `slot-lock` and `snap-ctl` share one runtime, use only `node:*` APIs, and move to Bun together.
 
 ```text
 lib/roadmap-meta.mjs   issue text <-> metadata, acceptance criteria, phase, badge   (pure)
@@ -13,9 +13,11 @@ lib/sync.mjs           fetch and assemble Snapshot v1 and the workspace overview
 lib/mutations.mjs      create roadmaps and issues, edit metadata and dependencies
 lib/skills.mjs         check the agent skills and install them for every agent
 lib/slot-lock.mjs      slots that limit how many heavy commands run at once
+lib/snap.mjs           save a working folder without a commit and put it back
 bin/roadmap-ctl.mjs    the command line interface
 bin/skills-ctl.mjs     the command line interface for the agent skills
 bin/slot-lock.mjs      the command line interface for the slots
+bin/snap-ctl.mjs       the command line interface for the snapshots
 dashboard/server.mjs   the local HTTP server: process, request checks, routes
 dashboard/http.mjs     request parsing, error mapping, responses, static files
 dashboard/cache.mjs    time to live and single-flight cache
@@ -26,7 +28,7 @@ dashboard/public/      the web page, served as it is
 ## Use
 
 ```sh
-node harness/bin/roadmap-ctl.mjs install        # links roadmap-ctl, skills-ctl and slot-lock in ~/.local/bin to this checkout
+node harness/bin/roadmap-ctl.mjs install        # links roadmap-ctl, skills-ctl, slot-lock and snap-ctl in ~/.local/bin to this checkout
 roadmap-ctl status --parent DEMO-1              # lanes, progress, ready issues, waves
 roadmap-ctl ready --parent DEMO-1 --json        # what to dispatch, with model routing
 roadmap-ctl issue create --parent DEMO-1 --title "Add login" --lane API --complexity medium --blocked-by DEMO-2
@@ -86,6 +88,25 @@ slot-lock --pool browser --wait 60 -- <command> # gives up after 60 seconds; 0 t
 - A slot of a killed `slot-lock` is free again as soon as its command has ended as well. The next request cleans it up.
 - `slot-lock` inside the same pool and folder does not take a second slot. It finds out through `SLOT_LOCK_HELD`, which it sets itself.
 - macOS and Linux only, because it asks `ps` which processes are alive.
+
+## snap-ctl
+
+`/rewind` of Claude Code does not undo what a Bash command did to a file. `snap-ctl` saves the files of a working folder in a private
+repository under `~/.agent-snapshots` and puts them back, with untracked files, `.env` files and local SQLite databases. The repository of
+the project is only read.
+
+```sh
+snap-ctl save --label before-upgrade            # prints the id of the snapshot
+snap-ctl list
+snap-ctl restore <id> --dry-run                 # what would be written, deleted and left alone
+snap-ctl restore <id>                           # saves the current state first, so it can be undone
+snap-ctl gc --purge --dir .                     # removes every snapshot of this folder
+```
+
+`--json`, its two shapes and exit codes 0 to 3 are those of `roadmap-ctl`. With `save --hook` every failure is 1, because exit code 2 would
+throw the prompt away. `SNAP_HOME` moves the snapshots and `SNAP_MAX_FILE_MIB` (default 20) limits the size of untracked files. The guide
+[`docs/rollback.md`](docs/rollback.md) (Korean) has the hook for Claude Code, the order to use it with `/rewind`, and how to clone a whole
+folder on APFS.
 
 ## Issue metadata
 

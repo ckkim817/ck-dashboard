@@ -15,8 +15,9 @@ test('the package has no dependencies and no node_modules', () => {
   assert.equal(manifest.type, 'module');
   assert.equal(manifest.engines.node, '>=26');
   assert.equal(manifest.scripts.test, 'node --test');
-  assert.deepEqual(manifest.bin,
-    { 'roadmap-ctl': 'bin/roadmap-ctl.mjs', 'skills-ctl': 'bin/skills-ctl.mjs', 'slot-lock': 'bin/slot-lock.mjs' });
+  assert.deepEqual(manifest.bin, {
+    'roadmap-ctl': 'bin/roadmap-ctl.mjs', 'skills-ctl': 'bin/skills-ctl.mjs', 'slot-lock': 'bin/slot-lock.mjs', 'snap-ctl': 'bin/snap-ctl.mjs',
+  });
   for (const file of Object.values(manifest.bin)) assert.notEqual(statSync(path.join(ROOT, file)).mode & 0o111, 0, file);
   assert.equal(existsSync(path.join(ROOT, 'node_modules')), false);
 });
@@ -25,9 +26,9 @@ test('the package has no dependencies and no node_modules', () => {
 function runtimeProblems({ bin, readme, sources }) {
   const problems = [];
   if (new Set(Object.values(bin).map((file) => sources[file].split('\n')[0])).size !== 1) problems.push('shebang');
-  for (const file of ['lib/slot-lock.mjs', 'bin/slot-lock.mjs']) {
+  for (const file of ['lib/slot-lock.mjs', 'bin/slot-lock.mjs', 'lib/snap.mjs', 'bin/snap-ctl.mjs']) {
     const imports = [...sources[file].matchAll(/(?:\bfrom|\bimport)\s*\(?\s*['"]([^'"]+)['"]/g)].map(([, name]) => name);
-    if (!imports.length || !imports.every((name) => /^(?:node:|\.\.?\/)/.test(name))) problems.push(`import in ${file}`);
+    if (!imports.length || !imports.every((name) => /^(?:node:(?!sqlite)|\.\.?\/)/.test(name))) problems.push(`import in ${file}`);
     if (/\bBun\b/.test(sources[file])) problems.push(`Bun in ${file}`);
   }
   const together = readme.split(/\.\s/).some((sentence) => [...Object.keys(bin).map((name) => `\`${name}\``), 'Bun'].every((word) => sentence.includes(word)));
@@ -35,17 +36,20 @@ function runtimeProblems({ bin, readme, sources }) {
   return problems;
 }
 
-test('the three commands share one runtime and move to Bun together', () => {
+test('the four commands share one runtime and move to Bun together', () => {
   const { bin } = JSON.parse(read('package.json'));
-  const sources = Object.fromEntries([...Object.values(bin), 'lib/slot-lock.mjs'].map((file) => [file, read(file)]));
+  const sources = Object.fromEntries([...Object.values(bin), 'lib/slot-lock.mjs', 'lib/snap.mjs'].map((file) => [file, read(file)]));
   const problemsWith = ({ readme = read('README.md'), ...changed } = {}) => runtimeProblems({ bin, readme, sources: { ...sources, ...changed } });
   assert.deepEqual(problemsWith(), []);
 
-  const [cli, lib] = ['bin/slot-lock.mjs', 'lib/slot-lock.mjs'];
-  assert.deepEqual(problemsWith({ [cli]: sources[cli].replace('env node', 'env bun') }), ['shebang']);
-  assert.deepEqual(problemsWith({ [lib]: `import x from 'bun';\n${sources[lib]}` }), [`import in ${lib}`]);
-  assert.deepEqual(problemsWith({ [cli]: `${sources[cli]}\nBun.sleep(1);\n` }), [`Bun in ${cli}`]);
-  assert.deepEqual(problemsWith({ readme: read('README.md').replace('`skills-ctl` and `slot-lock` share', '`skills-ctl` share') }), ['README']);
+  for (const [cli, lib] of [['bin/slot-lock.mjs', 'lib/slot-lock.mjs'], ['bin/snap-ctl.mjs', 'lib/snap.mjs']]) {
+    assert.deepEqual(problemsWith({ [cli]: sources[cli].replace('env node', 'env bun') }), ['shebang']);
+    for (const file of [cli, lib]) {
+      for (const name of ['bun', 'node:sqlite']) assert.deepEqual(problemsWith({ [file]: `${sources[file]}\nimport x from '${name}';\n` }), [`import in ${file}`]);
+      assert.deepEqual(problemsWith({ [file]: `${sources[file]}\nBun.sleep(1);\n` }), [`Bun in ${file}`]);
+    }
+  }
+  for (const name of Object.keys(bin)) assert.deepEqual(problemsWith({ readme: read('README.md').replace(`\`${name}\``, '') }), ['README']);
 });
 
 test('pure modules use no Node built-ins, process, clock or randomness', () => {
@@ -78,7 +82,7 @@ test('the README describes every dashboard route', () => {
   ]) assert.ok(readme.includes(`\`${route}\``), route);
 });
 
-for (const name of ['roadmap-ctl', 'slot-lock']) test(`${name} is executable, has a shebang, and does not run on import`, async () => {
+for (const name of ['roadmap-ctl', 'slot-lock', 'snap-ctl']) test(`${name} is executable, has a shebang, and does not run on import`, async () => {
   const file = path.join(ROOT, 'bin', `${name}.mjs`);
   assert.equal(readFileSync(file, 'utf8').startsWith('#!/usr/bin/env node\n'), true);
   assert.notEqual(statSync(file).mode & 0o111, 0);

@@ -21,7 +21,7 @@ skills-ctl sync --dry-run
 skills-ctl sync
 ```
 
-`install`은 `~/.local/bin`에 `roadmap-ctl`, `skills-ctl`, `slot-lock` symlink를 건다. `slot-lock`은 워커들이 무거운 명령의 동시 실행 수를 맞출 때 쓴다. PATH에 없다는 경고가 나오면 PATH를 고친 뒤 `skills-ctl sync --dry-run`, `skills-ctl sync`를 실행한다. `sync`가 충돌로 멈추면 [`skills/README.md`](../skills/README.md)를 본다.
+`install`은 `~/.local/bin`에 `roadmap-ctl`, `skills-ctl`, `slot-lock`, `snap-ctl` symlink를 건다. `slot-lock`은 워커들이 무거운 명령의 동시 실행 수를 맞출 때, `snap-ctl`은 작업 폴더를 commit 없이 저장하고 되돌릴 때 쓴다. PATH에 없다는 경고가 나오면 PATH를 고친 뒤 `skills-ctl sync --dry-run`, `skills-ctl sync`를 실행한다. `sync`가 충돌로 멈추면 [`skills/README.md`](../skills/README.md)를 본다.
 
 ## 봇 만들기
 
@@ -107,6 +107,6 @@ orca automations edit <automation-id> --enabled
 
 ## 갱신, 되돌리기, 이전
 
-- **갱신**: `main`을 받은 뒤 `roadmap-ctl install`, `skills-ctl sync` 순서로 실행하고 `봇 설정 적용`을 다시 한다. 기존 설치에는 `skills-ctl`이나 `slot-lock` 링크가 없을 수 있으므로 `install`을 먼저 한다. 봇이 직접 고친 `SOUL.md`도 교체되므로 비교 단계를 건너뛰지 않는다.
+- **갱신**: `main`을 받은 뒤 `roadmap-ctl install`, `skills-ctl sync` 순서로 실행하고 `봇 설정 적용`을 다시 한다. 기존 설치에는 `skills-ctl`, `slot-lock`, `snap-ctl` 링크가 없을 수 있으므로 `install`을 먼저 한다. 봇이 직접 고친 `SOUL.md`도 교체되므로 비교 단계를 건너뛰지 않는다.
 - **되돌리기**: `roadmap-ctl bot apply <bot-name> --soul-path <backupPath>`. 백업은 `SOUL.md` 옆에 `SOUL.md.bak.<시각>`으로 남아 있다.
 - **이전**: 봇 폴더의 `skills/`에 직접 만든 오케스트레이션 스킬이 있으면 `linear-roadmap-harness`와 겹친다. 지우지 말고 `skills/` 밖으로 옮긴다. `MEMORY.md`에서 스킬과 겹치는 줄은 `orca bot memory forget --fact '<줄 내용>'`으로 지운다.
