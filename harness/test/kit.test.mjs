@@ -115,9 +115,9 @@ test('the first dispatch line is the one in the skills README', () => {
 
 const MODEL_LABELS = { 'claude-opus-5-6': 'Opus 5.6', 'gemini-4-neon': 'Neon' };
 const ROLES = {
-  en: ['Orchestrator', 'Brainstorming and spec', 'Brainstorming and spec, frontend', 'Implementation', 'Frontend design and UI',
+  en: ['Orchestrator', 'Spec', 'Spec, design', 'Implementation', 'Implementation, design',
     'Feedback and optimization'],
-  ko: ['Orchestrator', 'Brainstorming / Spec', 'Brainstorming / Spec (frontend)', '구현', 'Frontend 디자인 / UI', '피드백 / 최적화'],
+  ko: ['Orchestrator', 'Brainstorming / Spec', 'Brainstorming / Spec (design)', '구현', '구현 (design)', '피드백 / 최적화'],
 };
 
 /** Rows of the table whose header ends in low, medium, high. */
@@ -126,7 +126,7 @@ function matrixIn(text) {
   return table.trimEnd().split('\n').map((row) => row.trim().slice(1, -1).split('|').map((cell) => cell.trim()));
 }
 
-const policyMatrix = (roles) => ['orchestrator', 'brainstorm', 'brainstormFrontend', 'impl', 'implFrontend', 'review'].map((key, i) => {
+const policyMatrix = (roles) => ['orchestrator', 'brainstorm', 'brainstormDesign', 'impl', 'implDesign', 'review'].map((key, i) => {
   const { target, efforts } = POLICY[key];
   return [roles[i], MODEL_LABELS[target.model], efforts.low, efforts.medium, efforts.high];
 });

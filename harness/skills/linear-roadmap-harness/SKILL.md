@@ -18,13 +18,13 @@ You coordinate; Orca workers do the repo work. See `roadmap-ctl --help`.
    ```
 
    Ideas nobody approved get `--tentative`. Exit code 3 means refused: read the error, do not `--force`.
-3. **Metadata.** `phase` is one of `backlog`, `brainstorming`, `spec-review`, `implementing`, `reviewing`, `verifying`. Only the Linear state says finished. Never store `badge`: it hides later phases.
+3. **Metadata.** `phase` is one of `backlog`, `brainstorming`, `spec-review`, `implementing`, `reviewing`, `verifying`. Only the Linear state says finished. Never store `badge`: it hides later phases. Set `domain` to `design` only when the issue decides how a screen looks.
 4. **One writer at a time.** Every save rewrites the whole body, so while a worker has an issue, only they edit it. You own Linear states and relations.
 
 ## Dispatch
 
 5. **Recompute, then dispatch.** Run `roadmap-ctl ready --parent DEMO-1 --json`. Start all of `dispatchable` at once, up to 4 workers. Heavy checks share `slot-lock` (`cpu` 3, `heavy` 2, `browser` 1). `waves` is only a forecast. Stop on warnings that hide dependencies. If two issues change the same files, settle the owner in both specs or run them in turn.
-6. **Start one.** Set `In Progress` first, so nobody dispatches it twice. Copy `startFlags["DEMO-3"].impl` (or `.brainstorm`, `.review`) from `ready --json` unchanged. Put the issue key in the worktree name and task title for `inFlight`. Begin every task spec with:
+6. **Start one.** Set `In Progress` first. Copy `startFlags["DEMO-3"].impl` (or `.brainstorm`, `.review`) from `ready --json` unchanged. Put the issue key in the worktree name and task title for `inFlight`. Begin every task spec with:
 
    ```text
    Load the worker-rules skill before anything else. If it is not listed, read ~/.agents/skills/worker-rules/SKILL.md. If neither exists, say so in your final report and continue.
@@ -47,15 +47,15 @@ You coordinate; Orca workers do the repo work. See `roadmap-ctl --help`.
    | 4 Feedback loop + optimization | new reviewer, `evidence-review` | `Verdict: pass` at the current head |
    | 5 Wrap-up | you | merged, post-merge AC done, state `Done` |
 
-   `startFlags` applies this table; read it only for work without an issue.
+   `startFlags` applies this table; use it only without an issue.
 
    | Role | Model | low | medium | high |
    | -- | -- | -- | -- | -- |
    | Orchestrator | Neon | high | high | high |
-   | Brainstorming and spec | Opus 5.6 | medium | high | xhigh |
-   | Brainstorming and spec, frontend | Opus 5.6 | high | xhigh | max |
+   | Spec | Opus 5.6 | medium | high | xhigh |
+   | Spec, design | Opus 5.6 | high | xhigh | max |
    | Implementation | Opus 5.6 | medium | high | xhigh |
-   | Frontend design and UI | Opus 5.6 | high | xhigh | max |
+   | Implementation, design | Opus 5.6 | high | xhigh | max |
    | Feedback and optimization | Neon | medium | high | xhigh |
 
    `worker-start` refuses `--effort xhigh` for Neon. Append `-xhigh` to the model ID and leave out `--effort`; the receipt must show effort `xhigh`. Your own effort stays `high`.

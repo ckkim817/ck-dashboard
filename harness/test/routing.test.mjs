@@ -9,19 +9,19 @@ const NEON = 'antigravity/gemini-4-neon';
 const OPUS = 'claude/claude-opus-5-6';
 
 const COMPLEXITIES = ['low', 'medium', 'high', undefined];
-const DOMAINS = ['backend', 'infra', 'fullstack', 'frontend', undefined];
+const DOMAINS = ['backend', 'infra', 'fullstack', 'frontend', 'design', undefined];
 const combinations = COMPLEXITIES.flatMap((complexity) => DOMAINS.map((domain) => ({ complexity, domain })));
 
 // Written out instead of read from POLICY, so that a wrong policy fails here.
 const GENERAL = { low: 'medium', medium: 'high', high: 'xhigh', undefined: 'high' };
-const FRONTEND = { low: 'high', medium: 'xhigh', high: 'max', undefined: 'xhigh' };
+const DESIGN = { low: 'high', medium: 'xhigh', high: 'max', undefined: 'xhigh' };
 
-test('all 20 combinations follow the policy matrix', () => {
-  assert.equal(combinations.length, 20);
+test('all 24 combinations follow the policy matrix', () => {
+  assert.equal(combinations.length, 24);
   for (const { complexity, domain } of combinations) {
     const { brainstorm, impl, review } = routeModels({ complexity, domain });
     const name = `${complexity}/${domain}`;
-    const author = (domain === 'frontend' ? FRONTEND : GENERAL)[complexity];
+    const author = (domain === 'design' ? DESIGN : GENERAL)[complexity];
     const expected = [
       [brainstorm, OPUS, author, author],
       [impl, OPUS, author, author],
@@ -44,9 +44,9 @@ test('the policy names six roles and only two models', () => {
   assert.deepEqual(rows, [
     ['orchestrator', NEON, 'high', 'high', 'high'],
     ['brainstorm', OPUS, 'medium', 'high', 'xhigh'],
-    ['brainstormFrontend', OPUS, 'high', 'xhigh', 'max'],
+    ['brainstormDesign', OPUS, 'high', 'xhigh', 'max'],
     ['impl', OPUS, 'medium', 'high', 'xhigh'],
-    ['implFrontend', OPUS, 'high', 'xhigh', 'max'],
+    ['implDesign', OPUS, 'high', 'xhigh', 'max'],
     ['review', NEON, 'medium', 'high', 'xhigh'],
   ]);
 });
@@ -65,10 +65,10 @@ test('worker-start gets the effort as a flag, except where it belongs in the mod
   const neonHigh = '--agent antigravity --model gemini-4-neon --effort high';
   const neonXhigh = '--agent antigravity --model gemini-4-neon-xhigh';
   assert.deepEqual(flagsOf({ complexity: 'low' }), [opus('medium'), opus('medium'), neonMedium]);
-  assert.deepEqual(flagsOf({ complexity: 'low', domain: 'frontend' }), [opus('high'), opus('high'), neonMedium]);
-  assert.deepEqual(flagsOf({ complexity: 'medium', domain: 'frontend' }), [opus('xhigh'), opus('xhigh'), neonHigh]);
+  assert.deepEqual(flagsOf({ complexity: 'low', domain: 'design' }), [opus('high'), opus('high'), neonMedium]);
+  assert.deepEqual(flagsOf({ complexity: 'medium', domain: 'design' }), [opus('xhigh'), opus('xhigh'), neonHigh]);
   assert.deepEqual(flagsOf({ complexity: 'high' }), [opus('xhigh'), opus('xhigh'), neonXhigh]);
-  assert.deepEqual(flagsOf({ complexity: 'high', domain: 'frontend' }), [opus('max'), opus('max'), neonXhigh]);
+  assert.deepEqual(flagsOf({ complexity: 'high', domain: 'design' }), [opus('max'), opus('max'), neonXhigh]);
 });
 
 test('the orchestrator stays at high for every complexity', () => {
@@ -78,9 +78,16 @@ test('the orchestrator stays at high for every complexity', () => {
   });
 });
 
-test('unknown values fall back to medium and non-frontend', () => {
+test('frontend work is routed like backend work', () => {
+  for (const complexity of COMPLEXITIES) {
+    assert.deepEqual(routeModels({ complexity, domain: 'frontend' }), routeModels({ complexity, domain: 'backend' }), String(complexity));
+  }
+});
+
+test('unknown values fall back to medium and non-design', () => {
   const fallback = routeModels({ complexity: 'medium', domain: 'backend' });
   assert.deepEqual(routeModels(), fallback);
   assert.deepEqual(routeModels({ complexity: 'huge', domain: 'toString' }), fallback);
-  assert.deepEqual(routeModels({ complexity: ' HIGH ', domain: ' Frontend ' }), routeModels({ complexity: 'high', domain: 'frontend' }));
+  assert.deepEqual(routeModels({ complexity: 'high', domain: 'ui-design' }), routeModels({ complexity: 'high', domain: 'backend' }));
+  assert.deepEqual(routeModels({ complexity: ' HIGH ', domain: ' Design ' }), routeModels({ complexity: 'high', domain: 'design' }));
 });

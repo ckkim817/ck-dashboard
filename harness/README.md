@@ -131,6 +131,20 @@ summary: "One sentence for the card"
 - The last top-level block counts. A block inside another code fence is an example and is ignored.
 - `meta set` changes only the values it is given. Quote a number that should be text: `meta set DEMO-3 'code="12"'`.
 
+`domain` is free text, and only `design` changes the model routing: it gets the higher efforts, up to `max`. Every other value, also an
+unknown one, is routed the same. Read this table from the top and take the first row that fits:
+
+| Order | `domain` | Choose it when | Examples |
+| -- | -- | -- | -- |
+| 1 | `design` | The issue itself decides how a screen looks: layout, hierarchy, color, type or motion is still open, and a person has to judge the result | A new screen, a redesign, research for a visual direction, mockups and prototypes |
+| 2 | `infra` | It changes the tools, not what the product does. Tools for web code count too | Build, lint, type settings, test gates, CI, agent skills |
+| 3 | `frontend` | It changes browser code, but the look is already settled | State logic, bug fixes, accessibility, performance, building a screen whose values a spec gives |
+| 4 | `backend` | It changes only the server, the command line or the data | HTTP API, cache, `roadmap-ctl` |
+| 5 | `fullstack` | It does both 3 and 4 | A feature that joins a screen and an API, end-to-end checks |
+
+- The kind of file does not decide: a CSS change with values from a spec is `frontend`.
+- Split a mixed issue into the part that decides the look and the rest. If it cannot be split, it is `design`.
+
 ## Snapshot v1
 
 `status --json` and `fetchRoadmapSnapshot()` return the same object. The full shape, with every key, is the golden file
