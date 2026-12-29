@@ -3,7 +3,8 @@
 이 레포에만 해당하는 제약만 적는다. 작업 절차, 글쓰기, commit, PR 규칙은 글로벌 스킬이 SSOT이므로 여기에 옮겨 적지 않는다.
 
 - **스킬**: `worker-rules`를 먼저 불러오고, Linear 이슈 작업이면 `issue-worker-protocol`도 불러온다. 목록에 없으면 `harness/skills/<name>/SKILL.md`를 읽는다.
-- **런타임**: Node 26+, ESM(`.mjs`), npm 의존성 0개. `dependencies`와 `devDependencies`를 추가하지 않는다.
+- **런타임**: Node 26+, ESM. `harness/`는 npm 의존성 0개를 유지한다. 화면 소스는 `web/`에만 두고, 의존성은 `web/bun.lock`에 고정해 `cd web && bun ci`로 설치한다. Bun 1.5.0은 `web/`의 설치, 검사, build 도구이고, 모든 코드는 Node로 실행한다(`bun run`과 `bun test`는 쓰지 않는다).
+- **화면**: `web/`를 만들거나 고치기 전에 `web/AGENTS.md`를 읽는다. 게이트는 `node web/scripts/gate.mjs 0`(고칠 때마다), `1`(commit 전), `2`(제출 전), `merge`(merge 직전)
 - **테스트**: `cd harness && node --test`
 - **Coverage**: `cd harness && node --test --experimental-test-coverage --test-coverage-include='lib/**' --test-coverage-lines=85`
 - **스킬 검사**: `harness/skills/`를 고쳤으면 `node harness/bin/skills-ctl.mjs check`도, `.agents/skills/`를 고쳤으면 `node harness/bin/skills-ctl.mjs check --dir .agents/skills`도 통과시킨다.

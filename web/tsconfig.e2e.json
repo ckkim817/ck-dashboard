@@ -1,0 +1,6 @@
+{
+  "extends": "./tsconfig.base.json",
+  "compilerOptions": { "lib": ["es2026", "dom"], "jsx": "react-jsx", "types": ["node"], "tsBuildInfoFile": ".cache/tsc/e2e.tsbuildinfo" },
+  "include": ["e2e"],
+  "references": [{ "path": "./tsconfig.core.json" }]
+}
