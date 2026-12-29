@@ -19,7 +19,8 @@ const ROOT = path.join(import.meta.dirname, '..');
 const CLI = path.join(ROOT, 'bin', 'roadmap-ctl.mjs');
 const SKILLS_CLI = path.join(ROOT, 'bin', 'skills-ctl.mjs');
 const SLOT_CLI = path.join(ROOT, 'bin', 'slot-lock.mjs');
-const INSTALLED = ['roadmap-ctl', 'skills-ctl', 'slot-lock'];
+const SNAP_CLI = path.join(ROOT, 'bin', 'snap-ctl.mjs');
+const INSTALLED = ['roadmap-ctl', 'skills-ctl', 'slot-lock', 'snap-ctl'];
 
 function temporaryDirectory(t) {
   const directory = realpathSync(mkdtempSync(path.join(os.tmpdir(), 'cli-test-')));
@@ -250,7 +251,7 @@ test('help and version', async () => {
   for (const command of ['status', 'ready', 'roadmap create', 'issue create', 'meta set', 'dep add', 'dashboard', 'bot apply', 'install']) {
     assert.ok(help.stdout.includes(command), command);
   }
-  assert.match(help.stdout, /^ {2}install .*skills-ctl and slot-lock/m);
+  assert.match(help.stdout, /^ {2}install .*skills-ctl, slot-lock and snap-ctl/m);
   assert.equal((await runCli(['meta', 'set', '--help'])).code, 0);
   const { version } = JSON.parse(readFileSync(path.join(ROOT, 'package.json'), 'utf8'));
   assert.equal((await runCli(['--version'])).stdout, `${version}\n`);
@@ -403,33 +404,37 @@ test('bot apply --dry-run only reports', async (t) => {
 
 // --- install ----------------------------------------------------------------------------------
 
-test('install creates three working symlinks and is repeatable', async (t) => {
+test('install creates four working symlinks and is repeatable', async (t) => {
   const directory = path.join(temporaryDirectory(t), 'new', 'bin');
   const run = () => runCli(['install', '--bin-dir', directory, '--json'], { env: { PATH: directory } });
   const link = path.join(directory, 'roadmap-ctl');
   const skillsLink = path.join(directory, 'skills-ctl');
   const slotLink = path.join(directory, 'slot-lock');
-  const expected = (changed, skillsChanged, slotChanged) => ({
+  const snapLink = path.join(directory, 'snap-ctl');
+  const expected = (changed, skillsChanged, slotChanged, snapChanged) => ({
     path: link, target: realpathSync(CLI), changed,
     skillsCtl: { path: skillsLink, target: realpathSync(SKILLS_CLI), changed: skillsChanged },
     slotLock: { path: slotLink, target: realpathSync(SLOT_CLI), changed: slotChanged },
+    snapCtl: { path: snapLink, target: realpathSync(SNAP_CLI), changed: snapChanged },
   });
   const first = await run();
-  assert.deepEqual([first.code, first.json.result, first.stderr], [0, expected(true, true, true), '']);
+  assert.deepEqual([first.code, first.json.result, first.stderr], [0, expected(true, true, true, true), '']);
   assert.deepEqual(readdirSync(directory).sort(), INSTALLED);
-  for (const [file, target] of [[link, CLI], [skillsLink, SKILLS_CLI], [slotLink, SLOT_CLI]]) {
+  for (const [file, target] of [[link, CLI], [skillsLink, SKILLS_CLI], [slotLink, SLOT_CLI], [snapLink, SNAP_CLI]]) {
     assert.ok(lstatSync(file).isSymbolicLink());
     assert.equal(realpathSync(file), realpathSync(target));
   }
-  assert.deepEqual((await run()).json.result, expected(false, false, false));
+  assert.deepEqual((await run()).json.result, expected(false, false, false, false));
   rmSync(skillsLink);
   rmSync(slotLink);
-  assert.deepEqual((await run()).json.result, expected(false, true, true), 'a computer that has only roadmap-ctl');
+  rmSync(snapLink);
+  assert.deepEqual((await run()).json.result, expected(false, true, true, true), 'a computer that has only roadmap-ctl');
 
   const { version } = JSON.parse(readFileSync(path.join(ROOT, 'package.json'), 'utf8'));
   assert.equal((await promisify(execFile)(link, ['--version'])).stdout, `${version}\n`);
   const env = { ...process.env, SLOT_LOCK_DIR: temporaryDirectory(t) };
   assert.equal((await promisify(execFile)(slotLink, ['--pool', 'cpu', '--', 'echo', 'ran'], { env })).stdout, 'ran\n');
+  assert.match((await promisify(execFile)(snapLink, ['--help'])).stdout, /^Usage:\n {2}snap-ctl save /);
 });
 
 test('the installed skills-ctl uses the skills of its own checkout from any folder', async (t) => {
@@ -447,7 +452,7 @@ test('the installed skills-ctl uses the skills of its own checkout from any fold
 });
 
 test('install replaces other symlinks but never a real file', async (t) => {
-  for (const [name, other] of [['roadmap-ctl', 'skills-ctl'], ['skills-ctl', 'roadmap-ctl'], ['slot-lock', 'roadmap-ctl']]) {
+  for (const [name, other] of [['roadmap-ctl', 'skills-ctl'], ['skills-ctl', 'roadmap-ctl'], ['slot-lock', 'roadmap-ctl'], ['snap-ctl', 'roadmap-ctl']]) {
     await t.test(name, async (t2) => {
       const directory = temporaryDirectory(t2);
       const link = path.join(directory, name);
@@ -487,7 +492,7 @@ test('install names roadmap-ctl first when every place is taken', async (t) => {
 });
 
 test('a failed install leaves no temporary link behind and can be repeated', async (t) => {
-  for (const [name, left] of [['roadmap-ctl', []], ['skills-ctl', ['roadmap-ctl']], ['slot-lock', ['roadmap-ctl', 'skills-ctl']]]) {
+  for (const [name, left] of INSTALLED.map((name, at) => [name, INSTALLED.slice(0, at)])) {
     await t.test(name, async (t2) => {
       const directory = temporaryDirectory(t2);
       const run = () => runCli(['install', '--bin-dir', directory, '--json']);
@@ -506,6 +511,6 @@ test('install defaults to ~/.local/bin of the current user', async (t) => {
   const home = temporaryDirectory(t);
   const { json: { result } } = await runCli(['install', '--json'], { homedir: () => home });
   const directory = path.join(home, '.local', 'bin');
-  assert.deepEqual([result.path, result.skillsCtl.path, result.slotLock.path], INSTALLED.map((name) => path.join(directory, name)));
+  assert.deepEqual([result.path, result.skillsCtl.path, result.slotLock.path, result.snapCtl.path], INSTALLED.map((name) => path.join(directory, name)));
   assert.deepEqual(readdirSync(directory).sort(), INSTALLED);
 });

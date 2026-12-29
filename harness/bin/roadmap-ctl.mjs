@@ -33,8 +33,8 @@ const USAGE = `Usage: roadmap-ctl <command> [options]
   dep rm  <KEY> (--blocked-by | --blocks | --related | --soft) <KEY2>
   dashboard start|stop|status|open [--port <n>]
   bot apply <bot-name> [--soul-path <path>] [--effort high] [--dry-run]
-  install [--bin-dir <dir>]                 Links roadmap-ctl, skills-ctl and slot-lock, by default into
-                                            ~/.local/bin
+  install [--bin-dir <dir>]                 Links roadmap-ctl, skills-ctl, slot-lock and snap-ctl, by default
+                                            into ~/.local/bin
   --help | --version
 
   scope: [--team <KEY>] [--parent <KEY>] [--project <name|id>]
@@ -551,9 +551,10 @@ async function install({ values }, ctx) {
   const roadmapCtl = await inspectLink('roadmap-ctl', directory, ctx);
   const skillsCtl = await inspectLink('skills-ctl', directory, ctx);
   const slotLock = await inspectLink('slot-lock', directory, ctx);
-  for (const link of [roadmapCtl, skillsCtl, slotLock]) if (link.changed) await writeLink(link);
+  const snapCtl = await inspectLink('snap-ctl', directory, ctx);
+  for (const link of [roadmapCtl, skillsCtl, slotLock, snapCtl]) if (link.changed) await writeLink(link);
   if (!(ctx.env.PATH ?? '').split(path.delimiter).includes(directory)) ctx.warn(`${directory} is not on PATH`);
-  return { ...roadmapCtl, skillsCtl, slotLock };
+  return { ...roadmapCtl, skillsCtl, slotLock, snapCtl };
 }
 
 // ---------------------------------------------------------------------------------------------
