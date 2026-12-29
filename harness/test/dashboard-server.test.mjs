@@ -668,6 +668,7 @@ test('a body that does not end is cut off', async (t) => {
   const { port, server } = await start(t);
   const socket = net.connect(port, '127.0.0.1');
   socket.on('error', () => {}); // the server may reset the connection
+  socket.resume(); // Linux delivers the 413 instead of an error, and `close` waits until it is read
   socket.write(`POST /api/roadmaps HTTP/1.1\r\nHost: 127.0.0.1:${port}\r\nContent-Type: application/json\r\nContent-Length: 99999999\r\n\r\n`);
   socket.write(Buffer.alloc(5 * 1024 * 1024));
   const started = performance.now();

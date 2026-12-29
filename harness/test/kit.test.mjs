@@ -257,7 +257,7 @@ function excludedFiles(text) {
 const missingFiles = (text) => excludedFiles(text).filter((file) => !existsSync(path.join(HARNESS, '..', file)));
 
 test('every file AGENTS.md keeps out of low exists', () => {
-  assert.equal(excludedFiles(AGENTS).length, 5);
+  assert.equal(excludedFiles(AGENTS).length, 6);
   assert.deepEqual(missingFiles(AGENTS), []);
   assert.deepEqual(missingFiles(broken(AGENTS, 'harness/lib/dag.mjs', 'harness/lib/gone.mjs')), ['harness/lib/gone.mjs']);
 });
