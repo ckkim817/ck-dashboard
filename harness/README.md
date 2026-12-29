@@ -288,6 +288,10 @@ node --test --experimental-test-coverage --test-coverage-include='dashboard/publ
 Tests use no network beyond `127.0.0.1`, no Orca and no Linear. All issue data in `test/fixtures/demo` is invented. Never commit recorded responses.
 Shared helpers are in `test-support/`, because `node --test` runs every file below `test/`.
 
+GitHub Actions runs the tests, these coverage gates, the gate for `lib/**` alone and both `skills-ctl check` commands on Ubuntu, for every pull
+request and for `main` ([`ci.yml`](../.github/workflows/ci.yml)). It has no path filters, because a required check that never starts blocks the
+merge. After you change it, run `zizmor --offline --persona=auditor` and `actionlint` on it.
+
 A read-only check against a real roadmap is skipped unless you ask for it:
 
 ```sh
