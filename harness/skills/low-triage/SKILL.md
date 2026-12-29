@@ -55,7 +55,7 @@ Files that `AGENTS.md` keeps out of `low` are a hit unless only comments change.
 ## Upgrade
 
 9. Author or implementer: stop. Open no PR, and leave one that is already open to the orchestrator. Keep your commits on the branch. Post `[medium 승격] R3: <fact, file and line>` on the issue and finish with `worker_done`.
-10. The orchestrator closes the PR first, if one is open, and keeps its branch. A draft is not enough: it still counts as an open PR and hides a stalled issue. Then raise the issue and start new workers at stage 1 in a new worktree. A running worker keeps its old effort, so do not reuse it.
+10. The orchestrator closes the PR first, if one is open, and keeps its branch. A draft is not enough: it still counts as an open PR and hides a stalled issue. Then raise the issue, post `[medium 승격]` on it if nobody has (`roadmap-ctl loop` counts from there), and start new workers at stage 1 in a new worktree. A running worker keeps its old effort, so do not reuse it.
 
     ```sh
     gh pr close <n> --comment 'medium으로 승격해 이 PR을 닫습니다. 사유: R3, <사실>. 이후 작업은 새 PR에서 합니다.'

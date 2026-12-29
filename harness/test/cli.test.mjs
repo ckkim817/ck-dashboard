@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { execFile } from 'node:child_process';
+import { execFile, spawnSync } from 'node:child_process';
 import {
   chmodSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, readlinkSync, realpathSync, rmSync, statSync,
   symlinkSync, writeFileSync,
@@ -9,6 +9,7 @@ import path from 'node:path';
 import test from 'node:test';
 import { promisify } from 'node:util';
 
+import { stepsFor } from '../lib/loop.mjs';
 import { RoadmapError } from '../lib/sync.mjs';
 import { runCli } from '../test-support/cli.mjs';
 import {
@@ -213,6 +214,266 @@ test('scope: flags replace the environment, the environment beats auto', async (
   assert.deepEqual(callsOf(orca, 'listTeams'), []);
 });
 
+// --- loop -------------------------------------------------------------------------------------
+
+const [HEAD_1, HEAD_2] = ['1'.repeat(40), '2'.repeat(40)];
+const fail = (head, extra = '') => `Verdict: fail\nMode: change\nHead: ${head}\n${extra}`;
+
+/** Runs `loop DEMO-3` on these comment bodies. `answer` changes what Orca returns. */
+async function runLoop(bodies, { argv = ['DEMO-3', '--json'], answer = (result) => result } = {}) {
+  const demo = loadDemo();
+  demo.comments['DEMO-3'] = bodies.map((body, index) => (
+    { id: `comment-${index + 1}`, body, bodyTruncated: false, createdAt: `2026-01-02T00:0${index}:00.000Z` }));
+  const orca = createFakeOrca(demo, { getIssue: async (id, options, original) => answer(await original(id, options)) });
+  return { ...await runCli(['loop', ...argv], { orca }), orca };
+}
+
+test('loop --json returns the same eight keys for every kind of issue', async () => {
+  const cases = [
+    [[], { mode: null, fails: 0, action: 'none', last: null, reviews: { spec: 0, change: 0 } }],
+    [[fail(HEAD_1), fail(HEAD_2, 'Repeated: 1')], {
+      mode: 'change', fails: 2, action: 'relay', reviews: { spec: 0, change: 2 },
+      last: { id: 'comment-2', createdAt: '2026-01-02T00:01:00.000Z', readable: true, verdict: 'fail', mode: 'change', of: HEAD_2, repeated: true },
+    }],
+    [[fail(HEAD_1), 'VERDICT: APPROVE'], {
+      mode: null, fails: null, action: 'unreadable', reviews: { spec: 0, change: 1 },
+      last: { id: 'comment-2', createdAt: '2026-01-02T00:01:00.000Z', readable: false },
+    }],
+  ];
+  for (const [bodies, loop] of cases) {
+    const { code, json, stderr, orca } = await runLoop(bodies);
+    assert.deepEqual([code, stderr], [0, '']);
+    assert.deepEqual(json, { ok: true, result: { identifier: 'DEMO-3', complexity: 'high', ...loop, steps: stepsFor(loop) } }, loop.action);
+    assert.deepEqual(orca.calls, [['getIssue', 'DEMO-3', { workspace: undefined, comments: true }]], 'one read and nothing else');
+  }
+});
+
+test('loop reads the complexity from the issue', async () => {
+  const withComplexity = (value) => (result) => ({ ...result, issue: { ...result.issue, description: value && `\`\`\`roadmap-meta\ncomplexity: ${value}\n\`\`\`` } });
+  const run = async (value) => {
+    const { json: { result } } = await runLoop([fail(HEAD_1), fail(HEAD_2, 'Repeated: 1')], { answer: withComplexity(value) });
+    return [result.complexity, result.action];
+  };
+  assert.deepEqual(await run('low'), ['low', 'upgrade']);
+  assert.deepEqual(await run('high'), ['high', 'relay']);
+  for (const value of ['huge', '', null]) assert.deepEqual(await run(value), [null, 'relay'], String(value));
+});
+
+test('loop for people starts with the action and the newest review', async () => {
+  const { code, stdout } = await runLoop([fail(HEAD_1)], { argv: ['DEMO-3'] });
+  assert.equal(code, 0);
+  assert.deepEqual(stdout.split('\n').slice(0, 3),
+    ['DEMO-3: fix', `Newest review: change fail, 1 in a row, of ${HEAD_1}`, '1. Send the findings to the worker who did the work.']);
+  assert.match((await runLoop([], { argv: ['DEMO-3'] })).stdout, /^DEMO-3: none\n1\. /);
+  assert.match((await runLoop(['VERDICT: APPROVE'], { argv: ['DEMO-3'] })).stdout, /^DEMO-3: unreadable\n1\. Comment comment-1 /);
+  const evil = await runLoop(['Verdict: pass\nMode: spec\nReviewed: x\u001b[2J\u202e\n'], { argv: ['DEMO-3'] });
+  assert.doesNotMatch(evil.stdout, /[\u0000-\u0009\u000b-\u001f\u202e]/);
+});
+
+test('loop does not count when a comment may be missing', async () => {
+  const comments = (change) => (result) => ({ ...result, comments: change(result.comments) });
+  const meta = (change) => (result) => ({ ...result, meta: { ...result.meta, ...change } });
+  const cases = {
+    'more comments': [meta({ sections: { comments: { hasMore: true } } }), []],
+    'a partial answer': [meta({ partial: true }), []],
+    'no list': [comments(() => undefined), []],
+    'a cut comment': [comments(([first, second]) => [first, { ...second, bodyTruncated: true }]), ['comment-2']],
+  };
+  for (const [name, [answer, truncated]] of Object.entries(cases)) {
+    const { code, json, stderr } = await runLoop([fail(HEAD_1), 'long text'], { answer });
+    assert.deepEqual([code, json.error.code, json.error.data], [3, 'comments_incomplete', { truncated }], name);
+    for (const id of truncated) assert.ok(json.error.message.includes(id) && stderr.includes(id), name);
+  }
+});
+
+test('loop passes Orca errors on and refuses anything but one issue key', async () => {
+  const failing = createFakeOrca(loadDemo(), { getIssue: () => { throw new FakeOrcaError('linear_network_error'); } });
+  const { code, json } = await runCli(['loop', 'DEMO-3', '--json'], { orca: failing });
+  assert.deepEqual([code, json.error.code], [1, 'linear_network_error']);
+  for (const [argv, expected] of [[[], 'usage'], [['DEMO-3', 'DEMO-4'], 'usage'], [['DEMO'], 'invalid_argument'], [['--team', 'DEMO'], 'usage']]) {
+    const orca = createFakeOrca(loadDemo());
+    const refused = await runCli(['loop', ...argv, '--json'], { orca });
+    assert.deepEqual([refused.code, refused.json.error.code, orca.calls], [2, expected, []], argv.join(' '));
+  }
+});
+
+// --- pr check ---------------------------------------------------------------------------------
+
+// Joined or escaped, so that this file passes the check it tests.
+const NOREPLY = ['1+dev', 'users.noreply.github.com'].join('@');
+const PRIVATE_EMAIL = ['someone', 'corp.example.net'].join('@');
+const HOME_PATH = `/Users${'/'}someone/notes`;
+const TOKEN = `gh${'p_'}${'a1'.repeat(12)}`;
+const EM_DASH = '\u2014';
+const PR_TITLE = 'feat: 로그인 추가 (DEMO-3)';
+const PR_BODY = '## 배경\n\n로그인이 없습니다.\n\n## 검증\n\n- 테스트가 통과합니다.\n';
+
+/** A repository with one commit on main, which is also origin/main, and the PR branch checked out. */
+function prRepo(t) {
+  const dir = path.join(temporaryDirectory(t), 'repo');
+  mkdirSync(dir);
+  const git = (args, email = NOREPLY) => {
+    const identity = Object.fromEntries(['AUTHOR', 'COMMITTER'].flatMap((role) => [[`GIT_${role}_NAME`, 'Dev'], [`GIT_${role}_EMAIL`, email]]));
+    const env = { PATH: process.env.PATH, GIT_CONFIG_GLOBAL: '/dev/null', GIT_CONFIG_NOSYSTEM: '1', ...identity };
+    const { status, stdout, stderr } = spawnSync('git', args, { cwd: dir, env, encoding: 'utf8' });
+    assert.equal(status, 0, `git ${args.join(' ')}: ${stderr}`);
+    return stdout.trim();
+  };
+  /** Writes files, or deletes those that are null, commits and returns the first seven digits of the SHA. */
+  const commit = (message, files = {}, email = NOREPLY) => {
+    for (const [file, content] of Object.entries(files)) {
+      if (content === null) rmSync(path.join(dir, file));
+      else writeFileSync(path.join(dir, file), content);
+    }
+    git(['add', '-A']);
+    git(['commit', '-q', '--allow-empty', '-m', message], email);
+    return git(['rev-parse', 'HEAD']).slice(0, 7);
+  };
+  git(['init', '-q', '-b', 'main']);
+  commit('chore: 시작', { 'a.txt': 'one\n' });
+  git(['update-ref', 'refs/remotes/origin/main', 'HEAD']);
+  git(['checkout', '-q', '-b', 'feat/login']);
+  return { dir, git, commit };
+}
+
+/** Runs `pr check` in the repository. `pullRequest` is what `gh pr view` answers; without it gh fails. */
+async function runPrCheck(repo, { argv, env = {}, title = PR_TITLE, body = PR_BODY, pullRequest } = {}) {
+  const calls = [];
+  const execFileInRepo = (command, args, options, done) => {
+    calls.push([command, ...args]);
+    if (command !== 'gh') return execFile(command, args, { ...options, cwd: repo.dir }, done);
+    if (pullRequest === undefined) return done(new Error('exit 1'), '', 'no pull request found\n');
+    return done(null, typeof pullRequest === 'string' ? pullRequest : JSON.stringify(pullRequest), '');
+  };
+  const result = await runCli(['pr', 'check', ...argv ?? ['--title', title, '--body-file', '-'], '--json'],
+    { env: { PATH: process.env.PATH, ...env }, execFile: execFileInRepo, readStdin: async () => body });
+  const problems = (result.json.result ?? result.json.error.data)?.problems?.map(({ code, where }) => [code, where]);
+  return { ...result, calls, problems, output: result.stdout + result.stderr };
+}
+
+test('pr check accepts a good PR, by its text and by its number', async (t) => {
+  const repo = prRepo(t);
+  repo.commit('feat: 로그인 추가', { 'login.mjs': 'export {};\n' });
+  const [base, head] = ['main', 'HEAD'].map((ref) => repo.git(['rev-parse', ref]));
+  const expected = { ok: true, result: { base, head, commits: 1, problems: [] } };
+  const byText = await runPrCheck(repo);
+  assert.deepEqual([byText.code, byText.json], [0, expected]);
+  assert.equal(byText.calls.some(([command]) => command === 'gh'), false, 'works without gh');
+
+  const pullRequest = { title: PR_TITLE, body: PR_BODY, isDraft: false, baseRefName: 'main', headRefOid: head };
+  repo.commit('not part of the PR');
+  const byNumber = await runPrCheck(repo, { argv: ['12'], pullRequest });
+  assert.deepEqual([byNumber.code, byNumber.json], [0, expected], 'the head is the one of the PR, not the checkout');
+  assert.deepEqual(byNumber.calls[0], ['gh', 'pr', 'view', '12', '--json', 'title,body,isDraft,baseRefName,headRefOid']);
+
+  const draft = await runPrCheck(repo, { argv: ['12'], pullRequest: { ...pullRequest, isDraft: true } });
+  assert.deepEqual([draft.code, draft.json.error.code, draft.problems], [3, 'pr_check_failed', [['draft', 'pr']]]);
+});
+
+test('pr check looks only at the commits between the base and the head', async (t) => {
+  const repo = prRepo(t);
+  repo.commit('parent without a type');
+  repo.git(['update-ref', 'refs/remotes/origin/feat/parent', 'HEAD']);
+  const child = repo.commit('feat: 자식 추가', { 'child.txt': 'x\n' });
+  repo.commit('later without a type');
+  const pullRequest = { title: PR_TITLE, body: PR_BODY, isDraft: false, baseRefName: 'feat/parent', headRefOid: repo.git(['rev-parse', child]) };
+  assert.equal((await runPrCheck(repo, { argv: ['12'], pullRequest })).code, 0);
+  assert.equal((await runPrCheck(repo, { argv: ['--title', PR_TITLE, '--body-file', '-', '--base', 'origin/feat/parent', '--head', child] })).code, 0);
+  assert.equal((await runPrCheck(repo)).problems.length, 2);
+});
+
+test('pr check finds a leak in every commit, also after a later commit removed it', async (t) => {
+  const cases = {
+    'a deleted file': (repo) => {
+      const leak = repo.commit('feat: 설정 추가', { 'config 설정.txt': `ok\n${TOKEN}\n` });
+      repo.commit('fix: 설정 제거', { 'config 설정.txt': null });
+      return [['public_guard', `${leak}:config 설정.txt:2`]];
+    },
+    'a commit message': (repo) => [['public_guard', repo.commit(`feat: 로그인 추가\n\n${HOME_PATH}에서 확인했습니다.`)]],
+    'a merge commit': (repo) => {
+      repo.commit('feat: 왼쪽 변경', { 'a.txt': 'left\n' });
+      repo.git(['checkout', '-q', '-b', 'other', 'main']);
+      repo.commit('feat: 오른쪽 변경', { 'b.txt': 'right\n' });
+      repo.git(['checkout', '-q', 'feat/login']);
+      repo.git(['merge', '-q', '--no-ff', '--no-commit', 'other']);
+      const merge = repo.commit('chore: 병합', { 'a.txt': `${TOKEN}\n` });
+      assert.equal(repo.git(['rev-list', '--parents', '-1', 'HEAD']).split(' ').length, 3);
+      repo.commit('fix: 토큰 제거', { 'a.txt': 'left\n' });
+      return [['public_guard', `${merge}:a.txt:1`]];
+    },
+    'an address of a person': (repo) => [['commit_email', repo.commit('feat: 로그인 추가', {}, PRIVATE_EMAIL)]],
+    'an em dash that is gone': (repo) => {
+      repo.commit('feat: 글 추가', { 'a.txt': `a ${EM_DASH} b\n` });
+      repo.commit('fix: 글 수정', { 'a.txt': 'a, b\n' });
+      return [];
+    },
+  };
+  for (const [name, build] of Object.entries(cases)) {
+    const repo = prRepo(t);
+    const expected = build(repo);
+    const { code, problems, output } = await runPrCheck(repo);
+    assert.deepEqual([code, problems], [expected.length ? 3 : 0, expected], name);
+    for (const value of [TOKEN, HOME_PATH, PRIVATE_EMAIL]) assert.equal(output.includes(value), false, name);
+  }
+});
+
+test('pr check gives the same answer under any git settings', async (t) => {
+  const repo = prRepo(t);
+  repo.commit(`feat: 여러 규칙을 어긴 commit\n\n${HOME_PATH}`, { 'a.txt': `one\n${TOKEN}\n\nx ${EM_DASH} y\n`, '한글 파일.txt': `++ b/fake ${TOKEN}\n` }, PRIVATE_EMAIL);
+  const { problems } = await runPrCheck(repo);
+  assert.equal(problems.length, 5);
+  assert.ok(problems.some(([, where]) => where.endsWith(':한글 파일.txt:1')));
+
+  const attributes = path.join(path.dirname(repo.dir), 'attributes');
+  writeFileSync(attributes, '* -diff\n');
+  const settings = {
+    'diff.noprefix': 'true', 'diff.mnemonicPrefix': 'true', 'color.ui': 'always', 'diff.external': 'false', 'core.attributesFile': attributes,
+    'core.quotePath': 'true', 'log.showSignature': 'true', 'i18n.logOutputEncoding': 'euc-kr',
+  };
+  for (const [name, value] of Object.entries(settings)) {
+    repo.git(['config', name, value]);
+    assert.deepEqual((await runPrCheck(repo)).problems, problems, name);
+    repo.git(['config', '--unset', name]);
+  }
+  const env = { GIT_DIR: path.join(repo.dir, 'nowhere'), GIT_WORK_TREE: repo.dir, GIT_EXTERNAL_DIFF: 'false' };
+  assert.deepEqual((await runPrCheck(repo, { env })).problems, problems, 'GIT_*');
+});
+
+test('pr check tells wrong usage, a failed command and an empty PR apart', async (t) => {
+  const repo = prRepo(t);
+  repo.commit('feat: 로그인 추가');
+  const pullRequest = { title: PR_TITLE, body: PR_BODY, isDraft: false, baseRefName: 'main', headRefOid: repo.git(['rev-parse', 'HEAD']) };
+  const text = ['--title', PR_TITLE, '--body-file', '-'];
+  const cases = [
+    [2, 'usage', [[], ['12', ...text], ['12', '--title', 'x'], ['12', '--body-file', '-'], ['--title', 'x'], ['--body-file', '-'], ['0'], ['#12'], ['12', '13']]],
+    [1, 'command_failed', [['12', '--base', 'nope'], ['12', '--head', 'nope'], ['12', '--base=--all'], [...text, '--base', 'origin/nope']]],
+    [3, 'pr_check_failed', [['12', '--head', 'main'], [...text, '--head', 'main']]],
+  ];
+  const calls = [];
+  for (const [exit, expected, commands] of cases) {
+    for (const argv of commands) {
+      const result = await runPrCheck(repo, { argv, pullRequest });
+      assert.deepEqual([result.code, result.json.error.code], [exit, expected], argv.join(' '));
+      if (exit === 2) assert.deepEqual(result.calls, [], argv.join(' '));
+      if (exit === 3) assert.deepEqual(result.problems, [], 'no commit');
+      calls.push(...result.calls);
+    }
+  }
+  const others = {
+    'no such PR': undefined,
+    'an answer that is no JSON': `${TOKEN} {`,
+    'a head that this clone does not have': { ...pullRequest, headRefOid: HEAD_1 },
+  };
+  for (const [name, answer] of Object.entries(others)) {
+    const result = await runPrCheck(repo, { argv: ['12'], pullRequest: answer });
+    assert.deepEqual([result.code, result.json.error.code], [1, 'command_failed'], name);
+    assert.equal(result.output.includes(TOKEN), false, name);
+    calls.push(...result.calls);
+  }
+  assert.ok(calls.length > 20);
+  assert.deepEqual(calls.flat().filter((word) => ['push', 'fetch', 'edit', 'comment'].includes(word)), [], 'nothing is written or fetched');
+});
+
 // --- usage and exit codes ---------------------------------------------------------------------
 
 test('usage errors exit 2 with a JSON error', async () => {
@@ -263,7 +524,7 @@ test('exit codes follow the error code', async () => {
 test('help and version', async () => {
   const help = await runCli(['--help']);
   assert.equal(help.code, 0);
-  for (const command of ['status', 'ready', 'roadmap create', 'issue create', 'meta set', 'dep add', 'dashboard', 'bot apply', 'install']) {
+  for (const command of ['status', 'ready', 'loop <KEY>', 'pr check <n>', 'pr check --title', 'roadmap create', 'issue create', 'meta set', 'dep add', 'dashboard', 'bot apply', 'install']) {
     assert.ok(help.stdout.includes(command), command);
   }
   assert.match(help.stdout, /^ {2}install .*skills-ctl, slot-lock and snap-ctl/m);

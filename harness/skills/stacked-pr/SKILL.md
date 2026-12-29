@@ -20,14 +20,14 @@ Only a worker whose dispatch names a parent branch or PR stacks. Everyone else b
    ```sh
    git fetch origin
    git rebase --onto <new parent head> <old parent head>
-   git push --force-with-lease=<branch>:<last pushed SHA> origin <branch>
+   git push --force-with-lease=refs/heads/<PR branch>:<last pushed SHA> origin HEAD:refs/heads/<PR branch>
    ```
 4. **The parent landed.** Go in this order:
    1. Run `gh pr view <parent> --json state,mergedAt,baseRefName,headRefOid`. Continue only if it is merged into `main`. The old parent head is `headRefOid`. If `git merge-base --is-ancestor <headRefOid> HEAD` fails, use the parent head from your last rebase instead.
    2. `git fetch origin`
    3. `git rebase --onto origin/main <old parent head>`. A plain rebase onto `main` conflicts after a squash merge.
    4. Push with the lease from step 3.
-   5. `gh pr edit --base main`. GitHub may not change the base for you.
+   5. `gh pr edit <n> --base main`. GitHub may not change the base for you.
 5. **Does the verdict still hold?** Compare the patch key from the review with the key now. The base is the PR's base branch.
 
    ```sh

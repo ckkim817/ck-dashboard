@@ -7,6 +7,8 @@ import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
 
+import { MAX_FAILS, readVerdict } from '../lib/loop.mjs';
+import { HEADINGS, MAX_LINES, TYPES } from '../lib/pr-check.mjs';
 import { defaultBadge } from '../lib/roadmap-meta.mjs';
 import { ORCHESTRATOR, POLICY, workerStartFlags } from '../lib/routing.mjs';
 import { BANNED_PUNCT, GUARDS, checkSkills } from '../lib/skills.mjs';
@@ -19,7 +21,9 @@ const read = (file) => readFileSync(path.join(HARNESS, file), 'utf8');
 
 const ORCHESTRATOR_SKILL = read('skills/linear-roadmap-harness/SKILL.md');
 const WORKER_SKILL = read('skills/issue-worker-protocol/SKILL.md');
+const EVIDENCE_REVIEW = read('skills/evidence-review/SKILL.md');
 const LOW_TRIAGE = read('skills/low-triage/SKILL.md');
+const STACKED_PR = read('skills/stacked-pr/SKILL.md');
 const SKILLS_README = read('skills/README.md');
 const WORKER_RULES = read('skills/worker-rules/SKILL.md');
 const SOUL = read('bot/SOUL.md');
@@ -68,7 +72,7 @@ function unknownCommands(text, usage) {
 
 test('every roadmap-ctl command in the kit exists', async () => {
   const { stdout: usage } = await runCli(['--help']);
-  const texts = { ORCHESTRATOR_SKILL, WORKER_SKILL, LOW_TRIAGE, SOUL, SETUP };
+  const texts = { ORCHESTRATOR_SKILL, WORKER_SKILL, EVIDENCE_REVIEW, LOW_TRIAGE, SOUL, SETUP };
   for (const [name, text] of Object.entries(texts)) {
     assert.ok(roadmapCommands(text).length > 0, name);
     assert.deepEqual(unknownCommands(text, usage), [], name);
@@ -77,6 +81,7 @@ test('every roadmap-ctl command in the kit exists', async () => {
   const problemsOf = (text) => unknownCommands(text, usage);
   assert.equal(problemsOf(broken(ORCHESTRATOR_SKILL, 'DEMO-4 --blocked-by', 'DEMO-4 --waits-for')).length, 1);
   assert.equal(problemsOf(broken(WORKER_SKILL, 'roadmap-ctl meta set', 'roadmap-ctl meta put')).length, 1);
+  assert.equal(problemsOf(broken(EVIDENCE_REVIEW, 'roadmap-ctl pr check', 'roadmap-ctl pr lint')).length, 1);
   assert.equal(problemsOf(broken(SETUP, 'roadmap-ctl.mjs install', 'roadmap-ctl.mjs setup')).length, 1);
   assert.equal(problemsOf('`roadmap-ctl ready --soul-path x`').length, 1, 'a flag of another command');
 });
@@ -161,6 +166,115 @@ test('the kit keeps the orchestrator itself at high', () => {
   assert.match(ORCHESTRATOR_SKILL, /Your own effort stays `high`/);
   assert.match(SOUL, /\*\*내 effort\*\*: [^\n]*항상 `high`/);
   for (const text of [ORCHESTRATOR_SKILL, SOUL, SETUP]) assert.doesNotMatch(text, /bot (?:set|apply)[^\n]*xhigh/);
+});
+
+// --- review loop, pull requests ---------------------------------------------------------------
+
+/** The line of a numbered rule. */
+const rule = (text, number) => new RegExp(`^${number}\\. .*$`, 'm').exec(text)?.[0] ?? '';
+
+/** The report format of evidence-review, filled in as a `spec` or `change` review would. */
+function filledReport(text, kind) {
+  const template = /^## Report\n[\s\S]*?^```text\n([\s\S]*?)^```$/m.exec(text)?.[1] ?? '';
+  const values = { Verdict: 'fail', Mode: kind, Head: 'a'.repeat(40), Base: 'b'.repeat(40), Reviewed: '2026-01-01T00:00:00.000Z', Repeated: '1, 3' };
+  const other = kind === 'spec' ? '(change' : '(spec';
+  return template.split('\n').filter((line) => !line.includes(other)).map((line) => /^([A-Z][A-Za-z ]*):/.exec(line)?.[1])
+    .filter(Boolean).map((name) => `${name}: ${values[name] ?? 'x'}`).join('\n');
+}
+
+/** Where the skills and lib/loop.mjs disagree about the review loop. */
+function loopProblems({ orchestrator = ORCHESTRATOR_SKILL, review = EVIDENCE_REVIEW } = {}) {
+  const problems = [];
+  const counts = { two: 2, three: 3, four: 4 };
+  if (!rule(orchestrator, 8).includes('`roadmap-ctl loop DEMO-3`')) problems.push('rule 8 command');
+  if (counts[/\b(two|three|four) in a row\b/.exec(rule(orchestrator, 8))?.[1]] !== MAX_FAILS) problems.push('rule 8 limit');
+  if (!/list in `Repeated` the numbers of your last blocking findings[^.]* such as `1, 3`, or write `none`/.test(rule(review, 10))) problems.push('rule 10');
+  if (!rule(review, 11).includes('outside any code block: `roadmap-ctl loop` reads them')) problems.push('rule 11');
+  if (!/^Repeated: none \| <numbers>/m.test(review)) problems.push('Repeated line');
+  for (const [kind, of] of [['spec', '2026-01-01T00:00:00.000Z'], ['change', 'a'.repeat(40)]]) {
+    const verdict = readVerdict(filledReport(review, kind));
+    if (verdict?.mode !== kind || verdict.of !== of || verdict.repeated !== true) problems.push(`${kind} report`);
+  }
+  return problems;
+}
+
+test('the skills describe the review loop that roadmap-ctl counts', () => {
+  assert.deepEqual(loopProblems(), []);
+  const orchestrator = (from, to) => loopProblems({ orchestrator: broken(ORCHESTRATOR_SKILL, from, to) });
+  const review = (from, to) => loopProblems({ review: broken(EVIDENCE_REVIEW, from, to) });
+  assert.deepEqual(orchestrator('`roadmap-ctl loop DEMO-3`', 'the table'), ['rule 8 command']);
+  assert.deepEqual(orchestrator('three in a row', 'four in a row'), ['rule 8 limit']);
+  assert.deepEqual(review('the numbers of your last blocking findings', 'your last blocking findings'), ['rule 10']);
+  assert.deepEqual(review('`roadmap-ctl loop` reads them', 'the orchestrator reads them'), ['rule 11']);
+  assert.deepEqual(review('Repeated: none | <numbers>', 'Again: none | <numbers>'), ['Repeated line', 'spec report', 'change report']);
+  assert.deepEqual(review('Mode: change | spec', 'Kind: change | spec'), ['spec report', 'change report']);
+  assert.deepEqual(review('Head: <full SHA>', 'Commit: <full SHA>'), ['change report']);
+  assert.deepEqual(review('Reviewed: <updatedAt', 'Read: <updatedAt'), ['spec report']);
+});
+
+const withoutPrCheck = ({ orchestrator = ORCHESTRATOR_SKILL, review = EVIDENCE_REVIEW, worker = WORKER_SKILL } = {}) => (
+  Object.entries({ orchestrator: rule(orchestrator, 12), review: rule(review, 7), worker: rule(worker, 7) })
+    .filter(([, text]) => !text.includes('`roadmap-ctl pr check')).map(([name]) => name));
+
+test('the worker, the reviewer and the orchestrator each run pr check', () => {
+  assert.deepEqual(withoutPrCheck(), []);
+  assert.deepEqual(withoutPrCheck({ orchestrator: broken(ORCHESTRATOR_SKILL, '`roadmap-ctl pr check <n>` and ', '') }), ['orchestrator']);
+  assert.deepEqual(withoutPrCheck({ review: broken(EVIDENCE_REVIEW, '`roadmap-ctl pr check <n>`', 'A command') }), ['review']);
+  assert.deepEqual(withoutPrCheck({ worker: broken(WORKER_SKILL, '`roadmap-ctl pr check', '`check') }), ['worker']);
+});
+
+/** Pushes and PR edits that would take the wrong branch in a worktree whose local branch has another name than the PR branch. */
+function stackProblems(text) {
+  const pushes = [...text.matchAll(/git push[^\n`]*/g)].map(([command]) => command);
+  const edits = [...text.matchAll(/gh pr edit[^\n`]*/g)].map(([command]) => command);
+  return [
+    ...pushes.filter((command) => !command.endsWith(' origin HEAD:refs/heads/<PR branch>')
+      || !command.includes(' --force-with-lease=refs/heads/<PR branch>:<last pushed SHA> ')),
+    ...edits.filter((command) => !command.startsWith('gh pr edit <n> ')),
+    ...(pushes.length && edits.length ? [] : ['no command']),
+  ];
+}
+
+test('stacked-pr pushes HEAD with a lease on a SHA and names the PR it edits', () => {
+  assert.deepEqual(stackProblems(STACKED_PR), []);
+  for (const [from, to] of [['origin HEAD:refs/heads/<PR branch>', 'origin <PR branch>'], ['<PR branch>:<last pushed SHA>', '<PR branch>'],
+    ['--force-with-lease=refs/heads/<PR branch>:<last pushed SHA>', '--force'], ['gh pr edit <n>', 'gh pr edit']]) {
+    assert.equal(stackProblems(broken(STACKED_PR, from, to)).length, 1, from);
+  }
+  assert.deepEqual(stackProblems(''), ['no command']);
+});
+
+/** The commit types, the headings in order and the length of a PR body that worker-rules names in rules 10 and 11. */
+function writingRules(text) {
+  const names = (part) => [...(part ?? '').matchAll(/`([^`]+)`/g)].map(([, name]) => name);
+  return {
+    types: names(/with type ([^.]*)\./.exec(rule(text, 10))?.[1]),
+    headings: names(/`##` headings in order[^:]*: ([^.]*)\./.exec(text)?.[1]),
+    lines: Number(/Body: Korean, (\d+) lines at most/.exec(text)?.[1]),
+  };
+}
+
+test('pr check uses the types, headings and length of the worker-rules skill', () => {
+  const expected = { types: TYPES, headings: HEADINGS, lines: MAX_LINES };
+  assert.deepEqual(writingRules(WORKER_RULES), expected);
+  for (const [from, to] of [['`docs` or `chore`', '`docs`, `perf` or `chore`'], ['`배경`, `변경 사항`', '`변경 사항`, `배경`'], ['40 lines at most', '50 lines at most']]) {
+    assert.notDeepEqual(writingRules(broken(WORKER_RULES, from, to)), expected, from);
+  }
+});
+
+/** Lines with a time in them. Agents rush or cut corners to meet a target, so the skills give none. */
+const timedLines = (texts) => texts.flatMap((text) => text.split('\n')).filter((line) => /[0-9]+ ?-?(minutes?|hours?|분|시간)/.test(line));
+
+test('the skills and SOUL.md set no time targets', () => {
+  const skills = readdirSync(path.join(HARNESS, 'skills'), { withFileTypes: true }).filter((entry) => entry.isDirectory())
+    .map(({ name }) => read(`skills/${name}/SKILL.md`));
+  assert.ok(skills.length >= 7);
+  const timed = timedLines([...skills, SOUL]);
+  assert.equal(timed.length, 1);
+  assert.ok(timed[0].includes('Run suites over 5 minutes once'));
+  for (const target of ['Finish within 30 minutes.', 'a 2-hour limit', '리뷰는 20분 안에 끝낸다.', '1시간 이내']) {
+    assert.equal(timedLines([...skills, `${SOUL}\n${target}\n`]).length, 2, target);
+  }
 });
 
 // --- complexity low ---------------------------------------------------------------------------

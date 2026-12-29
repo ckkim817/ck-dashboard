@@ -18,7 +18,7 @@ A change review judges code against its acceptance criteria (AC). A spec review 
 4. **Evidence** is the command you ran, the output you got, and the output required, quoting the AC.
 5. **Attack the safety claim.** Find the one fact that makes this change safe and try to break that first.
 6. **Judge every AC** as `pass`, `fail` or `not-run`, with the command. Start the local gate (without one, the full tests) in the background first and read the diff meanwhile. Give the verdict when both are done. Never reuse the implementer's result, and do not wait for CI: the orchestrator checks it before the merge. A `not-run` makes the verdict `fail` unless the spec schedules that AC for after the merge.
-7. **Block only for** a failed AC, a bug a user will meet, an exposed secret or personal data, a document this change made wrong, or a broken writing, commit or PR rule from the `worker-rules` skill (rules 9 to 11). Do not block for a problem that no AC covers and that you can reproduce the same way on the base.
+7. **Block only for** a failed AC, a bug a user will meet, an exposed secret or personal data, a document this change made wrong, or a broken writing, commit or PR rule from the `worker-rules` skill (rules 9 to 11). `roadmap-ctl pr check <n>` decides the mechanical part of those rules: run it once and do not repeat it by eye. Do not block for a problem that no AC covers and that you can reproduce the same way on the base.
 
 ## Spec review only
 
@@ -31,11 +31,11 @@ A change review judges code against its acceptance criteria (AC). A spec review 
 
 ## Review again
 
-10. **Change:** run the earlier blocking commands, the full test suite, and every AC the new diff touches. Read only the diff since your last review. **Spec:** check that each earlier finding is resolved, then check that the changed sections still agree with the sections and AC that refer to them.
+10. **Change:** run the earlier blocking commands, the full test suite, and every AC the new diff touches. Read only the diff since your last review. **Spec:** check that each earlier finding is resolved, then check that the changed sections still agree with the sections and AC that refer to them. **Both:** list in `Repeated` the numbers of your last blocking findings whose cause is still there, such as `1, 3`, or write `none`. A new finding does not belong there.
 
 ## Report
 
-11. Post one Linear comment. Leave out the lines marked for the other kind.
+11. Post one Linear comment that starts with these lines, outside any code block: `roadmap-ctl loop` reads them. Leave out the lines marked for the other kind.
 
 ```text
 Verdict: pass | fail
@@ -44,6 +44,7 @@ Head: <full SHA>                      (change)
 Base: <full SHA>                      (change)
 Patch key: <key>                      (change, from patch-key.mjs in the `stacked-pr` skill)
 Reviewed: <updatedAt of the issue>    (spec)
+Repeated: none | <numbers>            (review again)
 
 AC table: AC, result, command         (change)
 Blocking: title, evidence, why it blocks
