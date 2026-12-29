@@ -6,7 +6,7 @@ import path from 'node:path';
 
 export const WEB = realpathSync(path.join(import.meta.dirname, '..'));
 /** No git setting of this computer may play a part, and no real name may get into a commit. */
-const env = {
+export const env = {
   PATH: process.env.PATH,
   HOME: process.env.HOME,
   TMPDIR: process.env.TMPDIR,
@@ -67,8 +67,10 @@ export function makeLab(prepare = () => {}) {
   const remove = () => rmSync(root, { recursive: true, force: true, maxRetries: 5 });
   process.once('exit', remove); // also when a test breaks half way
   const seed = path.join(root, 'seed');
-  const isSource = (from) => !/^(node_modules|\.cache|dist)$/.test(path.relative(WEB, from));
+  const isSource = (from) => !/^(node_modules|\.cache|dist)$/.test(path.basename(from));
   cpSync(WEB, path.join(seed, 'web'), { recursive: true, verbatimSymlinks: true, filter: isSource });
+  // A gate that takes a slot calls the slot-lock of the repository, and the tests compare web/ with the engine.
+  cpSync(path.join(WEB, '../harness'), path.join(seed, 'harness'), { recursive: true, verbatimSymlinks: true, filter: isSource });
   write(seed, '.gitignore', 'node_modules/\n.cache\ndist\n');
   prepare(seed);
   git(seed, 'init', '-q', '-b', 'main');

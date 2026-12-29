@@ -23,9 +23,10 @@ function broughtBy(event: Event): object | null {
   if (event.type === 'roadmapsRead') return event.roadmaps;
   return event.type === 'looked' ? event.entries : null;
 }
-/** How many of the oldest moments have to go, so that the rest needs at most `LISTS` lists. One of them may stand only in the state before the first event. */
-function surplus(moments: readonly Moment[]): number {
-  const held = new Set<object>();
+/** How many of the oldest moments have to go, so that the rest needs at most `LISTS` lists. One of them may stand only in the state before the first event, and one only in `end`: what a read repeats stays the old object there (core/keep.ts). */
+function surplus(moments: readonly Moment[], end: State): number {
+  const last = shownBy(end);
+  const held = new Set<object>(last === null ? [] : [last]);
   return (
     moments.findLastIndex(({ before, event }) => {
       const [shown, brought] = [shownBy(before), broughtBy(event)];
@@ -42,7 +43,7 @@ export function recorder(first: State) {
       end = after;
       moments.push({ ms, before, event });
       if (moments.length > EVENTS) moments.shift();
-      if (broughtBy(event) !== null) moments.splice(0, surplus(moments));
+      if (broughtBy(event) !== null) moments.splice(0, surplus(moments, end));
     },
     take: (): Trace => ({ start: moments[0]?.before ?? end, events: moments.map(({ ms, event }) => ({ ms, event })), end }),
   };
@@ -52,7 +53,7 @@ export function recorder(first: State) {
 const NUMBER = '#';
 /** Our fields, and the words and numbers of ours that may stand in them. Only these leave as they are, so a gap in the table spoils a trace and never leaks. What the server sends comes from its schema. */
 const FIELDS =
-  'about again answer board cards command created doubts drafts end entries event events form fresh from home hover id inputs issue key known meta missing notice open origin parent parents place read ref roadmap roadmaps scope show start text title to wanted workspace write';
+  'about again answer board cards command created doubts drafts end entries event events form fresh from grid home hover id inputs issue key known meta missing notice open origin parent parents place read ref roadmap roadmaps scope show start text title to wanted workspace write';
 const WORDS = {
   at: 'checking choosing closed done failed idle issue locating none on opening partial refused roadmap sending showing unknown unsure waiting',
   card: '',
@@ -111,14 +112,20 @@ function learn(field: string, ...words: readonly string[]): void {
 }
 /** Takes the fields and the words from a schema of Valibot, whose parts are plain objects. */
 function learnFrom(schema: unknown, field: string): void {
-  if (typeof schema !== 'object' || schema === null) return;
+  if (typeof schema === 'object' && schema !== null) learnPart(schema, field);
+}
+function learnPart(schema: object, field: string): void {
   if ('entries' in schema && typeof schema.entries === 'object' && schema.entries !== null)
     for (const [name, part] of Object.entries(schema.entries)) {
       learn(name);
       learnFrom(part, name);
     }
-  if ('options' in schema && Array.isArray(schema.options)) learn(field, ...schema.options.filter((word) => typeof word === 'string'));
-  if ('literal' in schema) learn(field, typeof schema.literal === 'string' ? schema.literal : NUMBER);
+  const words: readonly unknown[] = [
+    ...('options' in schema && Array.isArray(schema.options) ? schema.options : []),
+    ...('literal' in schema ? [schema.literal] : []),
+  ];
+  learn(field, ...words.filter((word) => typeof word === 'string'));
+  if (words.some((word) => typeof word === 'number')) learn(field, NUMBER);
   if ('item' in schema) learnFrom(schema.item, field);
   if ('wrapped' in schema) learnFrom(schema.wrapped, field);
   if ('key' in schema) FREE.add(field);
@@ -130,7 +137,8 @@ learnFrom(Snapshot, '');
 export function pack(trace: Trace, build: string): string {
   const texts = new Map<string, { readonly name: string; readonly forms: string[] }>();
   const numbers = new Map<number, number>();
-  const uses = new Map<object, number>();
+  const seen = new Set<object>();
+  const repeated = new Set<object>();
   const places = new Map<object, number>();
   const shared: unknown[] = [];
   let keys = 0;
@@ -151,10 +159,14 @@ export function pack(trace: Trace, build: string): string {
       .split(/\/(?=[^/]*$)/)
       .map((part) => standIn(part))
       .join('/');
-  const count = (value: unknown): void => {
+  const search = (value: unknown): void => {
     if (typeof value !== 'object' || value === null) return;
-    uses.set(value, (uses.get(value) ?? 0) + 1);
-    if (uses.get(value) === 1) for (const part of value instanceof Map ? value.values() : Object.values(value)) count(part);
+    if (seen.has(value)) {
+      repeated.add(value);
+      return;
+    }
+    seen.add(value);
+    for (const part of value instanceof Map ? value.values() : Object.values(value)) search(part);
   };
   /** `field` is null where nothing is ours. */
   const copy = (value: unknown, field: string | null): unknown => {
@@ -166,7 +178,7 @@ export function pack(trace: Trace, build: string): string {
       return numbers.get(value);
     }
     if (typeof value !== 'object' || value === null) return value;
-    if ((uses.get(value) ?? 0) < 2) return parts(value, field);
+    if (!repeated.has(value)) return parts(value, field);
     const place = places.get(value) ?? shared.push(null) - 1;
     if (!places.has(value)) {
       places.set(value, place);
@@ -184,6 +196,6 @@ export function pack(trace: Trace, build: string): string {
       }),
     );
   }
-  count(trace);
+  search(trace);
   return JSON.stringify({ v: 1, build, run: copy(trace, ''), shared });
 }

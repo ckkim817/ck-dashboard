@@ -174,11 +174,11 @@ export async function corpus(items, web) {
 
 if (import.meta.main) {
   const wrong = await corpus(BUGS, WEB);
-  if (wrong.length > 0) console.log(wrong.join('\n'));
+  for (const line of wrong) console.log(`WRONG ${line}`);
+  for (const { name, code, file } of BUGS)
+    if (!wrong.some((line) => line.startsWith(`${name}: `))) console.log(`found ${name}: ${code} in ${file}`);
   console.log(
-    wrong.length === 0
-      ? `ok ${BUGS.length} type bugs, each found by three tools at the same line, and valibot-globals.d.ts is needed in three layers`
-      : `FAIL ${wrong.length} wrong`,
+    `${wrong.length > 0 ? 'FAIL' : 'ok'} ${BUGS.length} planted, ${wrong.length} wrong: each is found by three tools at the same line, and valibot-globals.d.ts is needed in three layers`,
   );
-  process.exitCode = wrong.length === 0 ? 0 : 1;
+  process.exitCode = wrong.length > 0 ? 1 : 0;
 }

@@ -9,10 +9,11 @@ import path from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { pathToFileURL } from 'node:url';
 import { isDeepStrictEqual, parseArgs } from 'node:util';
+import { POOLS } from '../../harness/lib/slot-lock.mjs';
 import { gate } from '../scripts/gate.mjs';
-import { readError, readLines, readStatic, report } from '../scripts/report.mjs';
+import { readError, readLines, readStatic, readTests, report } from '../scripts/report.mjs';
 import { settings } from '../scripts/static.mjs';
-import { edit, makeLab, run, WEB, write } from './lab.mjs';
+import { edit, env, makeLab, run, WEB, write } from './lab.mjs';
 import { BUGS, corpus } from './type-bugs.mjs';
 
 const { only = '', show } = parseArgs({ options: { only: { type: 'string' }, show: { type: 'boolean' } } }).values;
@@ -35,6 +36,8 @@ const all =
   };
 
 const [IDS, SCHEMA, PAGE, POLL] = ['core/ids.ts', 'core/schema.ts', 'state/page.ts', 'state/poll.ts'].map((file) => `web/src/${file}`);
+/** knip names an export here that nobody uses. It cannot in the files that a test imports as a whole. */
+const KEPT = 'web/src/state/promises.ts';
 const [APP, TIME, MAIN] = ['ui/App.tsx', 'ui/time.ts', 'main.tsx'].map((file) => `web/src/${file}`);
 const [BUNFIG, BASE, KNIP, PACKAGE] = ['bunfig.toml', 'tsconfig.base.json', 'knip.json', 'package.json'].map((file) => `web/${file}`);
 
@@ -96,6 +99,7 @@ const otherBun = (lines) => (at) => {
   write(at, 'bin/bun', `#!/bin/sh\n${lines}\nPATH="\${PATH#*:}" exec bun "$@"\n`);
   chmodSync(file, 0o755);
 };
+const gate1 = (at) => run(at, 'node', ['web/scripts/gate.mjs', '1'], { more: SLOTS });
 const withBin = (at) => ({ PATH: `${path.join(at, 'bin')}:${process.env.PATH}` });
 const LAST = (text) => text.split('\n').at(-1);
 
@@ -118,7 +122,9 @@ mistake('mistakes', 'an export is gone', swap(TIME, 'export function clockText',
   placeOf(APP, 'import { clockText }'),
   /clockText/,
 ]);
-mistake('mistakes', 'a bracket is missing', swap(APP, '{clockText(now, zone)}', '{clockText(now, zone)'), [/web\/src\/ui\/App\.tsx:\d+/]);
+mistake('mistakes', 'a bracket is missing', swap(APP, '{clockText(place.generatedAt, zone)}', '{clockText(place.generatedAt, zone)'), [
+  /web\/src\/ui\/App\.tsx:\d+/,
+]);
 mistake('mistakes', '`jsx` is gone from a tsconfig', swap('web/tsconfig.ui.json', '"jsx": "react-jsx", ', ''), [
   /web\/tsconfig\.ui\.json.*jsx/,
 ]);
@@ -150,15 +156,19 @@ mistake(
   'mistakes',
   'four mistakes in four files',
   all(
-    swap(TIME, '  return format.format(time);', "  const extra: number = 'x';\n  return format.format(time + extra);"),
+    swap(
+      TIME,
+      '  return format.format(new Date(sent));',
+      "  const extra: number = 'x';\n  return format.format(Date.parse(sent) + extra);",
+    ),
     swap(APP, '  return (', '  const unused = 1;\n  return ('),
-    swap(MAIN, 'now={Date.now()}', 'now={Date.none()}'),
+    swap(MAIN, 'from={performance.now()}', 'from={performance.none()}'),
     swap(POLL, /;\n$/, ' ;\n'),
   ),
   [
-    placeOf(TIME, '  return format.format(time);'),
+    placeOf(TIME, '  return format.format(new Date(sent));'),
     placeOf(APP, '  return ('),
-    placeOf(MAIN, 'now={Date.now()}'),
+    placeOf(MAIN, 'from={performance.now()}'),
     /web\/src\/state\/poll\.ts .*`bun fmt src check scripts e2e`/,
   ],
 );
@@ -174,8 +184,8 @@ mistake('mistakes', 'a tsconfig that others name is gone', (at) => rmSync(path.j
 mistake(
   'mistakes',
   'a hint of knip next to an export that nobody uses',
-  all((at) => rmSync(path.join(at, 'web/src/fonts.css')), add(POLL, 'export const planted = 1;\n')),
-  [/web\/knip\.json .*src\/fonts\.css/, /web\/src\/state\/poll\.ts:\d+ .*'planted'/],
+  all((at) => rmSync(path.join(at, 'web/src/fonts.css')), add(KEPT, 'export const planted = 1;\n')),
+  [/web\/knip\.json .*src\/fonts\.css/, /web\/src\/state\/promises\.ts:\d+ .*'planted'/],
 );
 mistake(
   'mistakes',
@@ -225,6 +235,18 @@ answer('a tool is killed, ends with 3 or does not start', async () => {
     ? names({ text, wanted: [/^\d\. killed\s+broken: /m, /^\d\. three\s+broken: /m, /^\d\. broken\s+broken: /m] })
     : `${code} ${text}`;
 });
+const PLANTED = { does: 'console.log("found one: demo\\nfound two: demo\\nok 2 planted, 0 wrong")', read: readLines('demo') };
+answer('--verbose shows the output of a gate that has passed, and the verdict comes last', async () => {
+  const [short, long] = [await gateOf({ demo: PLANTED }), await gateOf({ demo: PLANTED }, { isVerbose: true })];
+  const wanted = /^## output of demo\nfound one: demo\nfound two: demo\nok 2 planted, 0 wrong\n\nok gate 0: .*$/;
+  const isShort = short.code === 0 && /^ok gate 0: .*$/.test(short.text) && short.log === '';
+  return isShort && long.code === 0 && wanted.test(long.text) && long.log === '' ? null : `${short.text}\n${long.code} ${long.text}`;
+});
+answer('what a planted bug has found is no problem when another one is missed', async () => {
+  const does = 'console.log("found one: demo\\nWRONG two: nobody notices it\\nFAIL 2 planted, 1 wrong"); process.exitCode = 1';
+  const { code, text } = await gateOf({ demo: { ...PLANTED, does } });
+  return code === 1 && /: 1 cause\./.test(text) && !text.includes('found one') ? null : `${code} ${text}`;
+});
 answer('the output cannot be read at all', async () => {
   const { code, text } = await gateOf({ demo: { does: 'console.log("{")', read: (out) => [problem({ text: JSON.parse(out).text })] } });
   return code === 1 && /demo\s+broken: nobody can read its output/.test(text) ? null : `${code} ${text}`;
@@ -234,10 +256,20 @@ const command = (args, wanted = /^FAIL: .*$/) =>
     const { code, text } = await run(WEB, 'node', ['scripts/gate.mjs', ...args]);
     return code === 2 && wanted.test(text) && !text.includes('\n') ? null : `${code} ${text}`;
   });
-for (const args of [[''], [], ['3'], ['0x1'], ['0', '--only'], ['0', '--only', 'nothing'], ['0', '--onyl', 'static'], ['0', 'rules']])
+for (const args of [
+  [''],
+  [],
+  ['3'],
+  ['0x1'],
+  ['0', '--only'],
+  ['0', '--only', 'nothing'],
+  ['0', '--onyl', 'static'],
+  ['0', 'rules'],
+  ['1', '--wait', 'x'],
+])
   command(args);
-for (const flag of ['--ci', '--full', '--json', '--wait', '--base']) command(['0', flag], new RegExp(`^FAIL: Unknown option '${flag}'`));
-for (const tier of ['1', '2', 'mutants', 'merge'])
+for (const flag of ['--full', '--base']) command(['0', flag], new RegExp(`^FAIL: Unknown option '${flag}'`));
+for (const tier of ['2', 'mutants', 'merge'])
   command([tier], new RegExp(`^FAIL: gate ${tier} is not built yet, so nothing was checked\\.`));
 answer('the newest log stays, although the clock has begun a new day', async () => {
   const logs = path.join(lab.root, 'midnight');
@@ -290,13 +322,18 @@ answer('the place of an error behind a link', () => {
 for (const [reader, read, bad] of [
   ['readLines', readLines('demo'), 'web/a.ts:3  bad\\nFAIL 1 wrong'],
   ['readStatic', readStatic, 'src/a.ts:3 bad\\nFAIL 1: 1 file'],
+  [
+    'readTests',
+    readTests('demo'),
+    String.raw`{\"test\":\"web/a.ts:3 bad\",\"error\":{\"message\":\"bad\",\"stack\":\"\"}}\nFAIL 1 of 1 tests`,
+  ],
 ])
   for (const [name, does, wanted] of [
     ['no verdict and exit 0', '', /demo\s+broken: exit 0, but it printed no verdict/],
     ['half of the work and exit 0', 'console.log("working")', /demo\s+broken: exit 0, but it printed no verdict/],
     ['no verdict and exit 1', 'process.exitCode = 1', /demo\s+broken: exit 1, but it printed no verdict/],
     ['`ok` and exit 1', 'console.log("ok: 1 file"); process.exitCode = 1', /demo\s+broken: exit 1, and its output names no problem/],
-    ['`FAIL` and exit 0', `console.log("${bad}")`, /web\/.*a\.ts:3 .*\bbad/],
+    ['`FAIL` and exit 0', `console.log("${bad}")`, /a\.ts:3 .*\bbad/],
   ])
     answer(`${reader}: ${name}`, async () => {
       const { code, text } = await gateOf({ demo: { does, read } });
@@ -345,6 +382,66 @@ answer('SIGTERM: exit 143, and no process and no temporary folder is left', asyn
   await isSoon(async () => (await members()).length === 0);
   const left = [...(await members()), ...readdirSync(temp)];
   return hasBegun && code === 143 && left.length === 0 ? null : `begun: ${hasBegun}, exit ${code}, left: ${left.join(', ') || 'nothing'}`;
+});
+
+// ---- slots and limits. These gates have slots of their own, because this script may hold one of the slots of this machine ----
+const SLOTS = { SLOT_LOCK_DIR: path.join(lab.root, 'slots') };
+answer('--ci has no limit: a gate whose parts have 1 ms passes with it, and has no result without it', async (at) => {
+  edit(at, 'web/scripts/gate.mjs', (text) =>
+    text.replaceAll(/\blimit: 30\b/g, 'limit: 0.001').replace(/(?<=^const LIMIT = ).*(?=;$)/m, '{ 0: 0.001, 1: 0.001 }'),
+  );
+  const [ci, here] = [await run(at, 'node', ['web/scripts/gate.mjs', '1', '--ci'], { limit: 240 }), await gate1(at)];
+  return ci.code === 0 && /^ok gate 1: /.test(LAST(ci.text)) && here.code === 75 && /no answer in 0\.001 s; loadavg /.test(here.text)
+    ? null
+    : `with --ci: ${ci.code} ${ci.text}\nwithout it: ${here.code} ${here.text}`;
+});
+answer('--wait 1 when nobody gives a slot back: no result within 3 s, and the load', async (at) => {
+  const more = { SLOT_LOCK_DIR: path.join(at, 'web/.cache/slots') };
+  const holds = ['cpu', '--wait', '0', '--', 'node', '-e', "console.log('held'); setInterval(() => {}, 1000)"];
+  const holders = Array.from({ length: POOLS.cpu }, () =>
+    spawn('node', ['harness/bin/slot-lock.mjs', '--pool', ...holds], { cwd: at, env: { ...env, ...more } }),
+  );
+  try {
+    await Promise.all(holders.map(({ stdout }) => new Promise((resolve) => stdout.once('data', resolve))));
+    const wrong = [];
+    for (const args of [['1'], ['corpus', '--only', 'types']]) {
+      const { code, text, seconds } = await run(at, 'node', ['web/scripts/gate.mjs', ...args, '--wait', '1'], { more });
+      const isRight = code === 75 && seconds < 3 && /no cpu slot within 1 s\b.*loadavg [\d. ]+ on \d+ cores/.test(text);
+      if (!isRight) wrong.push(`${args.join(' ')}: ${code} in ${seconds.toFixed(1)} s, ${text}`);
+    }
+    return wrong.length === 0 ? null : wrong.join('\n');
+  } finally {
+    await Promise.all(holders.map((child) => new Promise((resolve) => child.once('close', resolve).kill())));
+  }
+});
+answer('SIGKILL in the middle of a part with a slot: nothing of the part is left after 2 s', async (at) => {
+  const child = spawn('node', ['web/scripts/gate.mjs', 'corpus', '--only', 'types'], {
+    cwd: at,
+    stdio: 'ignore',
+    env: { ...env, ...SLOTS },
+  });
+  const table = async () =>
+    (await run(at, 'ps', ['-A', '-ww', '-o', 'pid=,ppid=,pgid=,stat=,command='])).text.split('\n').map((line) => {
+      const [pid, parent, group, state, ...words] = line.trim().split(/\s+/);
+      return { pid, parent, group, state, command: words.join(' ') };
+    });
+  /** The part has a process group of its own, which slot-lock has made. */
+  let group = null;
+  const members = async () => {
+    const all = await table();
+    const lock = all.find(({ parent, command }) => parent === String(child.pid) && command.includes('slot-lock.mjs'));
+    group ??= all.find(({ parent, pid }) => parent === lock?.pid && pid !== lock.pid)?.group ?? null;
+    return all.filter((one) => one.group === group && !/[EZ]/.test(one.state)).map(({ command }) => command);
+  };
+  const hasBegun = await isSoon(async () => (await members()).some((command) => /\bknip|\btsc\b|\bbun\b/.test(command)));
+  child.kill('SIGKILL');
+  const killed = performance.now();
+  await isSoon(async () => (await members()).length === 0);
+  const seconds = (performance.now() - killed) / 1000;
+  const left = await members();
+  return hasBegun && seconds < 2 && left.length === 0
+    ? null
+    : `begun: ${hasBegun}, ${seconds.toFixed(1)} s, left: ${left.join('\n') || 'nothing'}`;
 });
 
 // ---- settings: the name and both values ----
@@ -427,16 +524,16 @@ define('lowered rules', 'every rule, everywhere', async () => {
 const HIDDEN = 'export const planted = (): number => Math.random();\n';
 /** The file is there, and still the lint error and the export that nobody uses are both named. */
 const hides = (file, text) =>
-  mistake('files', `${file} hides nothing`, all(create(`web/${file}`, text), add(POLL, HIDDEN)), [
-    new RegExp(`${afterLast(POLL).source}.*no-restricted-properties`),
+  mistake('files', `${file} hides nothing`, all(create(`web/${file}`, text), add(KEPT, HIDDEN)), [
+    new RegExp(`${afterLast(KEPT).source}.*no-restricted-properties`),
     /'planted'/,
   ]);
 hides('.oxlintrc.json', '{}\n');
 hides('.gitignore', 'src\n');
-hides('eslint-suppressions.json', '{ "src/state/poll.ts": { "no-restricted-properties": { "count": 1 } } }\n');
-hides('.knip-suppressions.json', '{ "exports": { "src/state/poll.ts": ["planted"] } }\n');
+hides('eslint-suppressions.json', '{ "src/state/promises.ts": { "no-restricted-properties": { "count": 1 } } }\n');
+hides('.knip-suppressions.json', '{ "exports": { "src/state/promises.ts": ["planted"] } }\n');
 // bunfig.toml says nothing about `semi`, so a formatter that reads this file finds nothing wrong in a file without semicolons.
-const NO_SEMI = '{ "overrides": [{ "files": "e2e/stub.ts", "options": { "semi": false } }] }\n';
+const NO_SEMI = '{ "overrides": [{ "files": "e2e/plants.tsx", "options": { "semi": false } }] }\n';
 for (const [file, text] of [
   ['.prettierrc', NO_SEMI],
   ['.prettierignore', 'e2e\n'],
@@ -444,8 +541,8 @@ for (const [file, text] of [
   mistake(
     'files',
     `${file} hides nothing`,
-    all(create(`web/${file}`, text), (at) => edit(at, 'web/e2e/stub.ts', (old) => old.replaceAll(/;$/gm, ''))),
-    [/web\/e2e\/stub\.ts {2}format: not formatted/],
+    all(create(`web/${file}`, text), (at) => edit(at, 'web/e2e/plants.tsx', (old) => old.replaceAll(/;$/gm, ''))),
+    [/web\/e2e\/plants\.tsx {2}format: not formatted/],
   );
 mistake(
   'files',
@@ -464,7 +561,7 @@ for (const [file, to] of [
   ['src/ui/link.ts', './time.ts'],
   ['check/link.mjs', '../scripts/report.mjs'],
   ['scripts/link.mjs', './report.mjs'],
-  ['e2e/link.ts', './stub.ts'],
+  ['e2e/link.mjs', './open.mjs'],
 ])
   forbidden(file, link(file, to), 'a link. The rules follow the path');
 for (const folder of ['src', 'check', 'scripts', 'e2e'])
@@ -507,7 +604,7 @@ fine(
   all(
     create('web/src/ui/web/panel.tsx', 'export const Panel = () => <p>로드맵</p>;\n'),
     swap(APP, "import { clockText } from './time.ts';", "import { clockText } from './time.ts';\nimport { Panel } from './web/panel.tsx';"),
-    swap(APP, '<h1>로드맵</h1>', '<h1>로드맵</h1>\n        <Panel />'),
+    swap(APP, '로드맵</h1>', '로드맵</h1>\n      <Panel />'),
   ),
 );
 fine(
@@ -622,7 +719,7 @@ define('bad corpus items', 'the unchanged copy fails already', async (at) => {
 });
 define('bad corpus items', '`gate.mjs corpus` names the item and ends with 1', async (at) => {
   swap(PAGE, U3.from, "place: { at: 'choosing', fresh: false, roadmaps: [] }")(at);
-  const { code, text } = await run(at, 'node', ['web/scripts/gate.mjs', 'corpus']);
+  const { code, text } = await run(at, 'node', ['web/scripts/gate.mjs', 'corpus', '--only', 'types'], { more: SLOTS });
   return code === 1 && /U3 .*the text to replace/.test(text) ? null : `exit ${code}\n${text}`;
 });
 for (const [TZ, LC_ALL] of [
@@ -631,8 +728,8 @@ for (const [TZ, LC_ALL] of [
 ])
   define('the clock', `TZ=${TZ} LC_ALL=${LC_ALL} change nothing in ui/time.ts`, async () => {
     const code = `import { clockText } from ${JSON.stringify(pathToFileURL(path.join(WEB, 'src/ui/time.ts')).href)};
-      for (const time of [${Date.UTC(2026, 0, 1, 0, 5)}, ${Date.UTC(2026, 6, 1, 15, 0)}])
-        for (const zone of ['Asia/Seoul', 'America/New_York']) console.log(clockText(time, zone));`;
+      for (const sent of ['2026-01-01T00:05:00.000Z', '2026-07-01T15:00:00.000Z'])
+        for (const zone of ['Asia/Seoul', 'America/New_York']) console.log(clockText(sent, zone));`;
     const { text } = await run(WEB, 'node', ['--input-type=module', '-e', code], { more: { TZ, LC_ALL, LANG: LC_ALL } });
     return text === '09:05\n19:05\n00:00\n11:00' ? null : text;
   });

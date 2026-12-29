@@ -1,0 +1,11 @@
+/* Every colour, once for light and once for dark. app.css gives the names to Tailwind. */
+:root {
+  color-scheme: light dark;
+  --page: light-dark(rgb(250 250 249), rgb(20 20 22));
+  --card: light-dark(rgb(255 255 255), rgb(30 30 34));
+  --ink: light-dark(rgb(10 20 30), rgb(220 226 232));
+  --dim: light-dark(rgb(84 90 98), rgb(160 168 178));
+  --line: light-dark(rgb(134 138 142), rgb(120 122 130));
+  --accent: light-dark(rgb(37 88 200), rgb(120 160 250));
+  --on-accent: light-dark(rgb(255 255 255), rgb(10 20 40));
+}

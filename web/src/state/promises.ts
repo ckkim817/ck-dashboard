@@ -55,10 +55,10 @@ function success(b: State, e: Event, a: State): Command | null {
 }
 /** The new roadmap, when somebody still waits for it in the dialog. Then it opens. Nobody else is moved. */
 function awaitedRoadmap(b: State, e: Event, a: State): Scope | null {
-  const done = success(b, e, a);
-  if (done?.kind !== 'roadmap' || b.form.at !== 'roadmap' || cleanTitle(b.inputs.roadmap) !== done.title) return null;
-  const created = a.notice === null || a.notice.say === 'parentGone' ? null : a.notice.created;
-  return created === null ? null : { kind: 'parent', id: created, workspace: done.origin.workspace };
+  const [done, { notice }] = [success(b, e, a), a];
+  const isAwaited = done?.kind === 'roadmap' && b.form.at === 'roadmap' && cleanTitle(b.inputs.roadmap) === done.title;
+  if (!isAwaited || notice === null || notice.say === 'parentGone' || notice.created === null) return null;
+  return { kind: 'parent', id: notice.created, workspace: done.origin.workspace };
 }
 /** The new card that waits to open, or null. */
 const later = ({ place }: State): IssueKey | null => (place.at === 'showing' ? place.show : null);
@@ -86,21 +86,17 @@ function remembers({ doubts }: State, after: readonly Create[], about: Create, n
 }
 /** Nobody knows where a create went that named no workspace, so nothing takes it out of doubt. */
 const isNamed = ({ origin }: Create): boolean => origin.workspace !== null;
-/** What this place lists, in the names that a command keeps: the cards of a board, or the roadmaps. */
-function listed(place: Place): readonly Ref[] {
-  if (place.at === 'choosing') return place.roadmaps;
-  if (place.at !== 'showing' || place.board.kind !== 'live') return [];
-  const {
-    scope: { workspace },
-    cards,
-  } = place.board;
-  return cards.map(({ key }) => ({ workspace, key }));
+/** The new list of exactly the place where a create belongs, when the screen shows it: the cards of its board, or the roadmaps. */
+function listOf({ place }: State, command: Create): readonly Ref[] | null {
+  if (command.kind === 'roadmap') return place.at === 'choosing' && place.fresh ? place.roadmaps : null;
+  if (place.at !== 'showing' || !place.fresh || !isSameScope(place.board.scope, command.origin)) return null;
+  return place.board.cards.map(({ key }) => ({ workspace: command.origin.workspace, key }));
 }
 /** What is on the screen, or on its way to it, counts as what the server has. */
 const claimsNew = (place: Place): boolean =>
   place.at !== 'failed' && (('fresh' in place && place.fresh) || ('read' in place && place.read !== null && place.read.fresh));
 /** What can change while the screen stays: a part of the state, the address, or one of the parts of the board that is shown. `place` is another screen. */
-type Part = Exclude<keyof State, 'next'> | 'address' | 'hover' | 'read' | 'show' | 'fresh';
+type Part = Exclude<keyof State, 'next'> | 'address' | 'hover' | 'read' | 'show' | 'fresh' | 'generatedAt';
 const READS: readonly Part[] = ['place', 'read', 'fresh']; // the screen is read again or gets old, or its read has failed
 const ENDS: readonly Part[] = ['write', 'notice'];
 /** What a write takes along when it has worked: only what was its own. */
@@ -129,7 +125,7 @@ const MAY: Readonly<Record<Event['type'], readonly Part[]>> = {
   createdAnyway: ['write'],
   unsureDismissed: ['write', 'doubts'],
   foundOpened: ['write', 'notice', 'doubts', 'inputs', 'form', 'place', 'address', 'show'],
-  snapshotRead: ['place', 'address', 'hover', 'read', 'show', 'fresh', 'form', 'notice'],
+  snapshotRead: ['place', 'generatedAt', 'address', 'hover', 'read', 'show', 'fresh', 'form', 'notice'],
   roadmapsRead: ['place', 'home'],
   readFailed: ['show', ...READS],
   answered: ENDS,
@@ -251,7 +247,7 @@ function moved<T extends object>(from: T, to: T): string[] {
   for (const name in to) if (to[name] !== from[name]) names.push(name);
   return names;
 }
-const PROMISES = {
+export const PROMISES = {
   'submits-what-is-typed': (b, e, a, effects) => {
     const { place, form } = b;
     const { scope } = addressOf(b);
@@ -301,14 +297,9 @@ const PROMISES = {
       );
     if (write.at !== 'sending') return false;
     // The list from before goes along exactly when the screen shows a new one of the place where the command looks, and then all of it.
-    const isShown =
-      command.kind === 'issue'
-        ? place.at === 'showing' && place.fresh && isSameScope(place.board.scope, command.origin)
-        : place.at === 'choosing' && place.fresh;
-    if (!isShown) return command.known === null;
     const { known } = command;
-    const list = listed(place);
-    return known?.length === list.length && list.every((one) => isIn(known, one));
+    const list = listOf(b, command);
+    return list === null ? known === null : known?.length === list.length && list.every((one) => isIn(known, one));
   },
   'new-write-clears-notice': (b, e, a) =>
     a.write === b.write || (a.write.at !== 'sending' && e.type !== 'formSubmitted') || a.notice === null,
@@ -561,6 +552,7 @@ const PROMISES = {
   'board-is-served': (b, e, a) => {
     const shown = said(a);
     const served = waiting(b, e) === null ? null : e.type === 'snapshotRead' ? e.board : e.type === 'roadmapsRead' ? e.roadmaps : null;
+    if (e.type === 'snapshotRead' && served !== null && a.place.at === 'showing' && a.place.generatedAt !== e.generatedAt) return false;
     return served === null ? shown === null || shown === said(b) : asRead(shown, served);
   },
   // The frame: a step does what it is there for and leaves alone what is not its business. A refresh that wipes every unsaved text does its own job too.

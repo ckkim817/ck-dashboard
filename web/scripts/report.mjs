@@ -101,7 +101,7 @@ export const readLines = (part) => (text) => {
   const lines = text
     .trimEnd()
     .split('\n')
-    .filter((line) => line.trim() !== '' && !/^ {2}\.\.\. and \d+ more like the last one$/.test(line));
+    .filter((line) => line.trim() !== '' && !/^(found .*| {2}\.\.\. and \d+ more like the last one)$/.test(line));
   needVerdict(lines);
   const end = lines.findLastIndex((line) => VERDICT.test(line));
   if (lines[end].startsWith('ok')) return [];
@@ -136,12 +136,14 @@ export function readError(part, name, error, root) {
   return { part, ...(places[0] ?? { file: null, line: 0 }), code: 'failed', name, text: first(error), ...deep };
 }
 /** tests.mjs prints every failure as one line of JSON. */
-export const readTests = (part) => (text, root) =>
-  text
-    .split('\n')
+export const readTests = (part) => (text, root) => {
+  const lines = text.split('\n');
+  needVerdict(lines);
+  return lines
     .filter((line) => line.startsWith('{"test":'))
     .map((line) => JSON.parse(line))
     .map(({ test, error }) => readError(part, test, error, root));
+};
 
 /** skip.mjs prints one line per part of its own, and with --verbose the whole output of a failed one below, two spaces to the right. */
 export function readSkipped(text, root) {
@@ -310,9 +312,9 @@ const headOf = (group, number) => {
 const moreOf = ({ places, origin, members }) => {
   const others = [...new Set(places.slice(1).map(where))].filter((x) => x !== where(places[0]));
   return [
+    ...(origin ? [`   changed: ${where(origin)}  ${origin.text}`] : []),
     ...(members.length > 1 ? [`   names: ${members.join(', ')}`] : []),
     ...(places[0].deep ? [`   exactly: ${places[0].deep}`] : []),
-    ...(origin ? [`   changed: ${where(origin)}  ${origin.text}`] : []),
     ...(others.length > 0 ? [`   also: ${others.slice(0, 3).join('  ')}`] : []),
   ].map((line) => cut(line));
 };
@@ -365,9 +367,10 @@ export function report({ tier, only = null, problems, changed, raw = {}, notRun 
     `again: ${again(only)}`,
     cut(`FAIL gate ${tier}${isPart}: ${own.length} ${own.length === 1 ? 'cause' : 'causes'}. Fix first: ${fix}`, 320),
   ];
-  // Every cause gets its first line before any cause gets a second one.
+  // Every cause gets its first line before any cause gets a second one. Only the change that the first cause comes from has its line in any case.
   const room = LIMIT.lines - last.length;
-  const shown = own.slice(0, own.length > room ? room - 1 : room);
+  const heads = room - (first.origin ? 1 : 0);
+  const shown = own.slice(0, own.length > heads ? heads - 1 : heads);
   const isCut = own.length > shown.length;
   let spare = room - shown.length - (isCut ? 1 : 0);
   const lines = shown.flatMap((group, i) => {

@@ -60,7 +60,8 @@ function writeOf(command: Command): readonly [method: string, path: string, body
 }
 
 type Reads = Extract<Request, { readonly do: 'readSnapshot' } | { readonly do: 'readRoadmaps' }>;
-type Content = { readonly board: Board } | { readonly roadmaps: readonly Roadmap[]; readonly home: string | null };
+type Content =
+  { readonly board: Board; readonly generatedAt: string } | { readonly roadmaps: readonly Roadmap[]; readonly home: string | null };
 const SAMPLE = '/api/demo';
 const placeOf = (request: Reads): string =>
   request.do === 'readRoadmaps'
@@ -153,7 +154,7 @@ export function createTransport({ send, now, setTimer, clearTimer, tell, misfit 
       quietUntil = Math.max(quietUntil, now() + wait * 1000);
       plan();
     }
-    return { status: reply.status, body, wait, etag: reply.headers.get('ETag') };
+    return { status: reply.status, body, wait, etag: reply.headers.get('ETag'), madeAt: reply.headers.get('X-Roadmap-Generated-At') };
   }
 
   /** Tells what is wrong in an answer of our server. A page of a proxy and half of an answer are none. */
@@ -164,7 +165,9 @@ export function createTransport({ send, now, setTimer, clearTimer, tell, misfit 
   }
   function boardIn(scope: Scope, body: unknown): Content | null {
     const read = checked(readSnapshot, body);
-    return read.ok ? { board: scope.kind === 'sample' ? toSample(scope, read.value) : toBoard(scope, read.value) } : null;
+    return read.ok
+      ? { board: scope.kind === 'sample' ? toSample(scope, read.value) : toBoard(scope, read.value), generatedAt: read.value.generatedAt }
+      : null;
   }
   function listIn(body: unknown): Content | null {
     const read = checked(readOverview, body);
@@ -189,9 +192,8 @@ export function createTransport({ send, now, setTimer, clearTimer, tell, misfit 
     // Only a create can end halfway. The same code for a saved text would be an answer that nobody has written down.
     if (code === 'partial_failure' && command.kind !== 'meta') {
       const partial = readPartial(data);
-      if (!partial.ok) return unknown();
-      const missing = partial.value.failed.map(({ kind, other }) => `${kind}:${other}`);
-      return isNonEmpty(missing) ? { at: 'partial', created: partial.value.created.identifier, missing } : unknown();
+      const missing = partial.ok ? partial.value.failed.map(({ kind, other }) => `${kind}:${other}`) : [];
+      return partial.ok && isNonEmpty(missing) ? { at: 'partial', created: partial.value.created.identifier, missing } : unknown();
     }
     return status >= 400 && status < 500 ? { at: 'refused', code } : unknown();
   }
@@ -202,7 +204,10 @@ export function createTransport({ send, now, setTimer, clearTimer, tell, misfit 
     const headers = old?.etag ? { 'If-None-Match': old.etag } : {};
     const reply = await ask(refresh ? fresh(path) : path, { method: 'GET', headers });
     // Nothing has changed, so it is the very same board and React has nothing to draw. It is as new as this answer.
-    if (reply?.status === 304 && old !== null) return { at: 'read', content: old.content };
+    if (reply?.status === 304 && old !== null) {
+      const content = 'board' in old.content ? { ...old.content, generatedAt: reply.madeAt ?? old.content.generatedAt } : old.content;
+      return { at: 'read', content };
+    }
     // A page of a proxy, half of an answer or an error of the server says nothing about the next one.
     if (reply?.status !== 200 || !isEnvelope(reply.body)) return { at: 'failed', wait: reply?.wait ?? null };
     const content = request.do === 'readRoadmaps' ? listIn(reply.body) : boardIn(request.scope, reply.body);
@@ -240,7 +245,8 @@ export function createTransport({ send, now, setTimer, clearTimer, tell, misfit 
       plan();
     }
     if (got.at !== 'read') tell({ type: 'readFailed', ticket }, 'page');
-    else if ('board' in got.content) tell({ type: 'snapshotRead', ticket, board: got.content.board }, 'page');
+    else if ('board' in got.content)
+      tell({ type: 'snapshotRead', ticket, board: got.content.board, generatedAt: got.content.generatedAt }, 'page');
     else tell({ type: 'roadmapsRead', ticket, roadmaps: got.content.roadmaps, home: got.content.home }, 'page');
   }
 

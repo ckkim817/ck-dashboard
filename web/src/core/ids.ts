@@ -26,7 +26,7 @@ export const isIssueKey = (value: unknown): value is IssueKey => typeof value ==
 export const toIssueKey = (text: string): IssueKey | null => (isIssueKey(text) ? text : null);
 export const nextTicket = (ticket: Ticket | 0): Ticket => (ticket + 1) as Ticket;
 /** The longest wait that the page accepts from a server: one day. A timer holds 2^31 - 1 ms (24.8 days) and fires at once when it is asked for more. */
-const LONGEST = 86_400 as Seconds;
+export const LONGEST = 86_400 as Seconds;
 /** `Retry-After` as the server sent it: whole seconds. Null when there is none, or when it is no such number: zero, a sign, a word or a date. */
 export const toSeconds = (header: string | null): Seconds | null =>
   header !== null && /^\d+$/.test(header) && Number(header) > 0 ? (Math.min(Number(header), LONGEST) as Seconds) : null;
