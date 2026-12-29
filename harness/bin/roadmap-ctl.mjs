@@ -70,14 +70,21 @@ const clean = (value) => String(value ?? '')
 const WORKSPACE = { workspace: { type: 'string' } };
 const SCOPE = { ...WORKSPACE, team: { type: 'string' }, parent: { type: 'string' }, project: { type: 'string' } };
 
-const workspaceOf = (values, ctx) => values.workspace ?? (ctx.env.ROADMAP_WORKSPACE || undefined);
+/** An empty flag is a mistake, such as an unset shell variable, so it is refused. An empty environment variable counts as not set. */
+function flagOf(values, name) {
+  if (values[name] === '') throw invalidArgument(`--${name} needs a value`);
+  return values[name];
+}
+
+const workspaceOf = (values, ctx) => flagOf(values, 'workspace') ?? (ctx.env.ROADMAP_WORKSPACE || undefined);
 
 function scopeOf(values, ctx) {
   if (values.parent !== undefined && values.project !== undefined) {
     throw usageError('--parent and --project cannot be combined');
   }
   // One scope flag replaces the whole environment scope, so --team is never overridden by ROADMAP_PARENT.
-  const fromFlags = ['team', 'parent', 'project'].some((name) => values[name] !== undefined);
+  // All three are read before the decision, so an empty one is refused even after a flag with a value.
+  const fromFlags = ['team', 'parent', 'project'].map((name) => flagOf(values, name)).some((value) => value !== undefined);
   const { team, parent, project } = fromFlags ? values : {
     team: ctx.env.ROADMAP_TEAM || undefined,
     parent: ctx.env.ROADMAP_PARENT || undefined,
@@ -267,7 +274,7 @@ async function createRoadmap({ values }, ctx) {
   return ctx.mutations.createRoadmap({
     orca: ctx.orca(),
     workspace: workspaceOf(values, ctx),
-    team: values.team ?? (ctx.env.ROADMAP_TEAM || undefined),
+    team: flagOf(values, 'team') ?? (ctx.env.ROADMAP_TEAM || undefined),
     title: requireOption(values, 'title'),
     lanes: (values.lanes ?? '').split(',').map((lane) => lane.trim()).filter(Boolean),
     repo: values.repo,

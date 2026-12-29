@@ -36,7 +36,8 @@ export const GUARDS = {
   home_path: /(?:\/(?:Users|home)\/|[A-Za-z]:\\Users\\)[A-Za-z0-9._-]+/,
   linear_workspace: /linear\.app\/[A-Za-z0-9-]+/,
   uuid: /\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b/i,
-  email: /\b(?!git@)[\w.+-]+@(?!example\.(?:com|org)\b)[\w-]+\.[A-Za-z]{2,}/,
+  // RFC 2606 reserves .invalid, .test and .example for nobody. Only the last label counts, so x.test.com is still an address.
+  email: /\b(?!git@)[\w.+-]+@(?!example\.(?:com|org)\b|[\w.-]+\.(?:invalid|test|example)(?![\w-]|\.\w))[\w-]+\.[A-Za-z]{2,}/,
   secret: /\b(?:gh[pousr]_|github_pat_|lin_(?:api|oauth)_|sk-ant-|xox[abp]-|AKIA)[A-Za-z0-9_-]{8,}|-----BEGIN [A-Z ]*PRIVATE KEY-----/,
   issue_key: /\b(?!(?:DEMO|UTF|SHA|ISO|RFC)-)[A-Z][A-Z0-9]{1,9}-\d+\b/,
   github_owner: /github\.com[/:](?!cursor\/plugins\b)[A-Za-z0-9][\w.-]*\//,
