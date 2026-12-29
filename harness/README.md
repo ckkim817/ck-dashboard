@@ -60,6 +60,8 @@ With `--json`, stdout is exactly one document: `{ "ok": true, "result": … }` o
 | `ROADMAP_HARNESS_STATE_DIR` | Dashboard state and log, default `~/.local/state/roadmap-harness` |
 | `ORCA_BOTS_DIR` | Bot folders, default `~/.orca/bots` |
 
+An empty scope flag or `--workspace ""` is refused with exit code 2. An empty variable counts as not set.
+
 ## Reviews and pull requests
 
 Both commands only read. They change nothing in Linear, git or GitHub.

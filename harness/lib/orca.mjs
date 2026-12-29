@@ -228,7 +228,7 @@ export function createOrcaClient({
         ...inWorkspace(workspace)]);
     },
     async saveIssue({ id, team, title, body, state, parentId, project, labels = [], workspace } = {}) {
-      if (id === undefined && (team === undefined || title === undefined)) {
+      if (id === undefined && [team, title].some((value) => value === undefined || value === null)) {
         throw invalid('creating an issue requires team and title');
       }
       const args = ['linear', 'save-issue',
