@@ -315,3 +315,120 @@ test('removeDependency does not claim success on an incomplete list', async () =
   const orca = createFakeOrca(demo);
   await assertRefused(orca, removeDependency({ orca, id: 'DEMO-8', kind: 'blocks', other: 'DEMO-3' }), 'dep_remove_failed');
 });
+
+// --- two changes at once ----------------------------------------------------------------------
+
+/** Every order of `a` calls of A and `b` calls of B, such as ABBAAB. */
+const ordersOf = (a, b) => (a + b === 0 ? [''] : [
+  ...(a ? ordersOf(a - 1, b).map((rest) => `A${rest}`) : []), ...(b ? ordersOf(a, b - 1).map((rest) => `B${rest}`) : []),
+]);
+
+/** The locks of two processes, in memory: whoever asks first is first. */
+function createLocks() {
+  const last = {};
+  return async (name) => {
+    const before = last[name];
+    const { promise, resolve } = Promise.withResolvers();
+    last[name] = promise;
+    await before;
+    return { release: resolve };
+  };
+}
+
+/**
+ * Runs the changes A and B on one demo and returns `ok` or the error code of each. A letter of `order` starts its change if needed and lets
+ * its next Orca call through. A change that waits for a lock, or is done, misses its turn. After `order` both run to their end.
+ */
+async function interleave(demo, order, changes) {
+  const lockWrites = createLocks();
+  const gates = {};
+  const running = {};
+  const results = {};
+  const settle = () => new Promise((resolve) => { setImmediate(resolve); });
+  const start = (name) => {
+    const orca = createFakeOrca(demo);
+    const gated = Object.entries(orca).filter(([, value]) => typeof value === 'function').map(([method, call]) => [method, async (...args) => {
+      await new Promise((resolve) => { gates[name] = resolve; });
+      return call(...args);
+    }]);
+    running[name] = changes[name]({ ...Object.fromEntries(gated), lockWrites })
+      .then(() => 'ok', (error) => error.code ?? error.stack).then((result) => { results[name] = result; });
+  };
+  const turn = async (name) => {
+    if (!running[name]) start(name);
+    await settle();
+    const pass = gates[name];
+    delete gates[name];
+    pass?.();
+    await settle();
+  };
+  for (const name of order) await turn(name);
+  for (let rest = 0; !(results.A && results.B); rest += 1) {
+    assert.ok(rest < 20, `${order} does not end`);
+    await turn('A');
+    await turn('B');
+  }
+  return results;
+}
+
+test('two changes of the metadata of one issue at once both stay', async () => {
+  const add = (other) => (orca) => addDependency({ orca, id: 'DEMO-20', kind: 'soft', other });
+  const cases = [
+    [{ A: (orca) => setMeta({ orca, id: 'DEMO-20', patch: { domain: 'infra' } }), B: (orca) => setMeta({ orca, id: 'DEMO-20', patch: { order: 3 } }) },
+      ({ domain, order }) => domain === 'infra' && order === 3],
+    [{ A: add('DEMO-3'), B: add('DEMO-4') }, ({ soft_deps: deps }) => [...deps].sort().join() === 'DEMO-3,DEMO-4'],
+  ];
+  // Each change reads, writes and reads back.
+  assert.equal(ordersOf(3, 3).length, 20);
+  for (const [changes, holdsBoth] of cases) {
+    const bad = [];
+    for (const order of ordersOf(3, 3)) {
+      const demo = loadDemo();
+      addIssue(demo, 'DEMO-20');
+      const { A, B } = await interleave(demo, order, changes);
+      if (A !== 'ok' || B !== 'ok' || !holdsBoth(metaOf(findIssue(demo, 'DEMO-20').description))) bad.push([order, A, B]);
+    }
+    assert.deepEqual(bad, []);
+  }
+});
+
+test('two halves of a cycle at once: the second one is refused', async () => {
+  const half = (id, kind, other, force) => (orca) => addDependency({ orca, id, kind, other, force });
+  const isStored = (demo, from, to) => (demo.relations[from] ?? [])
+    .some(({ relationship, relatedIssue }) => relationship === 'blocks' && relatedIssue.identifier === to);
+  // `blocks` reads both issues and writes. `blocked-by` and `force` read one issue and write.
+  const cases = [
+    ['blocks', 3, 3, half('DEMO-20', 'blocks', 'DEMO-21'), half('DEMO-21', 'blocks', 'DEMO-20')],
+    ['blocked-by', 2, 2, half('DEMO-20', 'blocked-by', 'DEMO-21'), half('DEMO-21', 'blocked-by', 'DEMO-20')],
+    ['force', 2, 3, half('DEMO-20', 'blocks', 'DEMO-21', true), half('DEMO-21', 'blocks', 'DEMO-20')],
+  ];
+  for (const [title, a, b, A, B] of cases) {
+    const bad = [];
+    for (const order of ordersOf(a, b)) {
+      const demo = loadDemo();
+      addIssue(demo, 'DEMO-20');
+      addIssue(demo, 'DEMO-21');
+      const results = await interleave(demo, order, { A, B });
+      const [first, second] = order[0] === 'A' ? ['A', 'B'] : ['B', 'A'];
+      // Whoever forces a relation wants it even when it closes a cycle.
+      const isForced = title === 'force' && second === 'A';
+      const hasCycle = isStored(demo, 'DEMO-20', 'DEMO-21') && isStored(demo, 'DEMO-21', 'DEMO-20');
+      if (results[first] !== 'ok' || results[second] !== (isForced ? 'ok' : 'would_create_cycle') || hasCycle !== isForced) bad.push([order, results]);
+    }
+    assert.deepEqual(bad, [], title);
+  }
+});
+
+test('a wrong argument is refused before the change waits for a lock', async () => {
+  const orca = Object.assign(createFakeOrca(loadDemo()), { lockWrites: () => assert.fail('asked for a lock') });
+  const hard = { id: 'DEMO-3', kind: 'blocks', other: 'DEMO-4' };
+  const soft = { ...hard, kind: 'soft' };
+  await assertRefused(orca, setMeta({ orca, id: 'nope', patch: { order: 3 } }), 'invalid_argument');
+  await assertRefused(orca, setMeta({ orca, id: 'DEMO-3', patch: { complexity: 'huge' } }), 'invalid_meta_value');
+  for (const change of [addDependency, removeDependency]) {
+    for (const wrong of [{ ...hard, kind: 'sideways' }, { ...hard, id: 'nope' }, { ...hard, other: 'demo-3' }, { ...soft, id: 'nope' }, { ...soft, other: 'nope' }]) {
+      await assertRefused(orca, change({ orca, ...wrong }), 'invalid_argument');
+    }
+  }
+  assert.deepEqual(orca.calls, []);
+});

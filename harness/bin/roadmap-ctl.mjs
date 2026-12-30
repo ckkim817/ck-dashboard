@@ -53,7 +53,7 @@ Exit codes: 0 success, 1 failure, 2 usage error, 3 precondition not met or refus
 const USAGE_CODES = new Set(['usage', 'invalid_argument', 'scope_required', 'ambiguous_workspace', 'invalid_meta_value']);
 const REFUSED_CODES = new Set([
   'not_found', 'would_create_cycle', 'cycle_check_incomplete', 'dashboard_not_installed', 'port_in_use',
-  'dashboard_pid_mismatch', 'bot_not_found', 'soul_not_found', 'install_conflict', 'comments_incomplete', 'pr_check_failed',
+  'dashboard_pid_mismatch', 'bot_not_found', 'soul_not_found', 'install_conflict', 'comments_incomplete', 'pr_check_failed', 'write_busy',
 ]);
 
 const usageError = (message) => new RoadmapError('usage', message);

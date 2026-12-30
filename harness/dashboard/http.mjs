@@ -44,6 +44,7 @@ export const STATUS_BY_CODE = {
   method_not_allowed: 405,
   would_create_cycle: 409,
   cycle_check_incomplete: 409,
+  write_busy: 409,
   body_too_large: 413,
   linear_body_too_large: 413,
   unsupported_media_type: 415,
@@ -66,6 +67,15 @@ export const STATUS_BY_CODE = {
 export const invalidArgument = (message, data) => new RoadmapError('invalid_argument', message, data);
 export const notFound = (message) => new RoadmapError('not_found', message);
 
+/** One day. A browser timer holds 24.8 days and fires at once when it is asked for more. */
+const MAX_RETRY_AFTER = 86_400;
+
+/** Whole seconds from 1 to a day, or null when Orca named no time that makes sense. */
+function retryAfterSeconds(value) {
+  const seconds = ['number', 'string'].includes(typeof value) ? Math.ceil(Number(value)) : NaN;
+  return Number.isFinite(seconds) && seconds > 0 ? Math.min(seconds, MAX_RETRY_AFTER) : null;
+}
+
 /**
  * Maps an error to `{ status, headers, error, unexpected }`, where `error` is safe to send. An error
  * of this server can bring its own response `headers`.
@@ -80,10 +90,10 @@ export function toHttpError(cause) {
   if (fromOrca && code === 'linear_network_error' && message.startsWith('Entity not found')) {
     return { status: 404, headers: {}, error: { code: 'not_found', message, data: { orcaCode: code } }, unexpected: false };
   }
-  const retryAfter = code === 'linear_rate_limited' ? Math.ceil(Number(data?.retryAfter)) : 0;
+  const retryAfter = code === 'linear_rate_limited' ? retryAfterSeconds(data?.retryAfter) : null;
   return {
     status: Object.hasOwn(STATUS_BY_CODE, code) ? STATUS_BY_CODE[code] : fromOrca ? 502 : 500,
-    headers: retryAfter > 0 ? { 'Retry-After': String(retryAfter) } : { ...headers },
+    headers: retryAfter !== null ? { 'Retry-After': String(retryAfter) } : { ...headers },
     error: { code, message, ...(data === undefined ? {} : { data }) },
     unexpected: false,
   };

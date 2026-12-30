@@ -7,6 +7,8 @@ import os from 'node:os';
 import path from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 
+import { createWriteLock } from './write-lock.mjs';
+
 export const DEFAULT_ORCA_PATH = '/Applications/Orca.app/Contents/Resources/bin/orca';
 
 const RETRYABLE_READ_CODES = new Set(['runtime_unavailable', 'linear_rate_limited']);
@@ -131,6 +133,7 @@ function settle({ error, stdout, stderr, args, command, timeoutMs }) {
  */
 export function createOrcaClient({
   command, env = process.env, timeoutMs = 30_000, maxBuffer = 64 * 1024 * 1024, execFileImpl = execFile, sleep = delay,
+  lockWrites = createWriteLock({ env }),
 } = {}) {
   const executable = command ?? resolveOrcaCommand(env);
 
@@ -197,6 +200,7 @@ export function createOrcaClient({
   const inWorkspace = (workspace) => option('--workspace', workspace);
 
   return {
+    lockWrites,
     async listTeams({ workspace = 'all' } = {}) {
       return readList(['linear', 'team', 'list', ...inWorkspace(workspace)], 'teams');
     },
