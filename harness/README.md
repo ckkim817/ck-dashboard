@@ -15,6 +15,7 @@ lib/loop.mjs           review comments -> fix, relay to a new worker, or ask the
 lib/pr-check.mjs       rules for PR text, commits and added lines                   (pure)
 lib/skills.mjs         check the agent skills and install them for every agent
 lib/slot-lock.mjs      slots that limit how many heavy commands run at once
+lib/relation-store.mjs relations that were read before, so that a snapshot reads only what changed
 lib/write-lock.mjs     one change of metadata or dependencies at a time on this machine
 lib/snap.mjs           save a working folder without a commit and put it back
 bin/roadmap-ctl.mjs    the command line interface
@@ -34,6 +35,7 @@ dashboard/public/      the web page, served as it is
 node harness/bin/roadmap-ctl.mjs install        # links roadmap-ctl, skills-ctl, slot-lock and snap-ctl in ~/.local/bin to this checkout
 roadmap-ctl status --parent DEMO-1              # lanes, progress, ready issues, waves
 roadmap-ctl ready --parent DEMO-1 --json        # what to dispatch, with model routing
+roadmap-ctl ready --parent DEMO-1 --refresh     # the same, but reads the relations of every issue again
 roadmap-ctl issue create --parent DEMO-1 --title "Add login" --lane API --complexity medium --blocked-by DEMO-2
 roadmap-ctl meta set DEMO-3 phase=implementing
 roadmap-ctl dep add DEMO-4 --blocked-by DEMO-3  # refuses dependency cycles
@@ -58,7 +60,7 @@ With `--json`, stdout is exactly one document: `{ "ok": true, "result": … }` o
 | `ROADMAP_WORKSPACE` | Default for `--workspace` |
 | `ROADMAP_TEAM`, `ROADMAP_PARENT`, `ROADMAP_PROJECT` | Default scope. Any scope flag replaces all three |
 | `ROADMAP_DASHBOARD_PORT` | Dashboard port, default 4321 |
-| `ROADMAP_HARNESS_STATE_DIR` | Dashboard state and log, default `~/.local/state/roadmap-harness` |
+| `ROADMAP_HARNESS_STATE_DIR` | Dashboard state and log, [relations on disk](#relations-on-disk), default `~/.local/state/roadmap-harness` |
 | `ORCA_BOTS_DIR` | Bot folders, default `~/.orca/bots` |
 
 An empty scope flag or `--workspace ""` is refused with exit code 2. An empty variable counts as not set.
@@ -232,6 +234,21 @@ for a start page. It reads no relations.
 
 `assembleSnapshot({ source: 'sample', … })` builds the same object from plain data, without any I/O.
 
+## Relations on disk
+
+Orca reads relations one issue at a time, which takes most of the time of a snapshot. So `roadmap-ctl status`, `ready` and the dashboard server
+keep them in `relations/` of `ROADMAP_HARNESS_STATE_DIR` and share them. Every snapshot still reads the list of issues, and an issue is read
+again when anything speaks against its record: another `updatedAt`, a relation to an issue outside the list, or one that only one of the two
+issues has. The first snapshot of a roadmap on a machine reads every issue.
+
+- `--refresh` and `refresh=1` read the relations of every issue and replace the records. Use them when a relation looks wrong.
+- `include=comments` and `include=attachments` read every issue too.
+- `dep add`, `dep rm`, `issue create` and the same requests to the server make the records of both issues invalid, also for reads that
+  are under way and for other processes. The check for dependency cycles never uses a record.
+- A record holds keys, ids and `updatedAt`, but no title, URL or description. Only the user can read the files.
+- `relations/` can be deleted whenever no `roadmap-ctl` and no dashboard server is reading or writing. The next read fills it again. A folder that
+  cannot be used changes nothing but the time.
+
 ## Dispatching
 
 `ready --json` recommends; it starts nothing. Dispatch only `dispatchable` (ready and not in flight).
@@ -281,9 +298,11 @@ Decide by status and `code`; messages may change.
 
 ### Freshness
 
-Snapshots are cached for 30 seconds and overviews for 60. Simultaneous requests for the same data share one read. `refresh=1` reads again.
+Snapshots are cached for 30 seconds and overviews for 60. Simultaneous requests for the same data share one read. `refresh=1` reads again,
+with the relations of every issue instead of the [records on disk](#relations-on-disk).
 Writes run one at a time, and each one empties the cache, so a plain `GET` after a write is always current. While a write runs or waits,
-reads use neither the cache nor a shared read and are always a `miss`, because Linear may have the change before the write is answered.
+reads use neither the cache, a shared read nor the relations on disk and are always a `miss`, because Linear may have the change before the
+write is answered.
 
 Snapshot and overview answers carry `X-Roadmap-Cache` (`hit`, `miss`, or `join` for a shared read) and `X-Roadmap-Generated-At`. Their `ETag`,
 like the one of the demo, ignores `generatedAt`: send it back as `If-None-Match` and unchanged content is answered with 304. To follow a

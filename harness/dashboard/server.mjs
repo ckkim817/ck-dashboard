@@ -143,10 +143,11 @@ export function createDashboardServer({
   }
 
   async function sendCached({ request, response }, { kind, key, refresh, load }) {
-    // Linear has a change before its write is done. Until then, no older read may be kept or joined.
-    if (writing > 0) cache.clear();
+    // Linear has a change before its write is done. Until then, no older read may be kept or joined, and none on disk is used.
+    const duringWrite = writing > 0;
+    if (duringWrite) cache.clear();
     const { value, outcome } = await cache.read(JSON.stringify([kind, ...key]), {
-      ttlMs: ttlMs[kind], refresh, load: async () => toDocument(await load()),
+      ttlMs: ttlMs[kind], refresh, load: async () => toDocument(await load({ refresh: refresh || duringWrite })),
     });
     sendDocument(request, response, value, { 'X-Roadmap-Cache': outcome });
   }
@@ -186,7 +187,8 @@ export function createDashboardServer({
       const scope = scopeOf(query, defaults);
       const include = includeOf(query);
       return sendCached(exchange, {
-        kind: 'snapshot', key: [scope, include], refresh: refreshOf(query), load: () => fetchRoadmapSnapshot({ ...scope, ...include, orca, now }),
+        kind: 'snapshot', key: [scope, include], refresh: refreshOf(query),
+        load: (options) => fetchRoadmapSnapshot({ ...scope, ...include, ...options, orca, now }),
       });
     },
   };
