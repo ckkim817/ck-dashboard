@@ -4,14 +4,14 @@
 // --only takes the cases with this word in their group or name, --show prints the short text of every gate. The last line is the verdict.
 import { spawn } from 'node:child_process';
 import { chmodSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
-import { availableParallelism } from 'node:os';
+import { availableParallelism, tmpdir } from 'node:os';
 import path from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { pathToFileURL } from 'node:url';
 import { isDeepStrictEqual, parseArgs } from 'node:util';
 import { POOLS } from '../../harness/lib/slot-lock.mjs';
 import { gate, PARTS } from '../scripts/gate.mjs';
-import { readError, readLines, readMutants, readSkills, readSkipped, readStatic, readTests, report } from '../scripts/report.mjs';
+import { judge, readError, readLines, readMutants, readSkills, readSkipped, readStatic, readTests, report } from '../scripts/report.mjs';
 import { settings } from '../scripts/static.mjs';
 import { commit, edit, env, git, makeLab, run, WEB, write } from './lab.mjs';
 import { BUGS, corpus } from './type-bugs.mjs';
@@ -410,6 +410,19 @@ answer('many parts in one slot have a short name and a whole reason, and all of 
   return first.endsWith(text) && / and 10 more: NO RESULT, /.test(first) && second === `again: ${again(all)}` && last.length < 220
     ? null
     : short;
+});
+answer('a line that is cut has no temporary folder in it, not even half of one', () => {
+  const file = `${tmpdir()}/merged/web/src/demo.ts`;
+  const pieces = Array.from({ length: tmpdir().length - 7 }, (_, i) => tmpdir().slice(i, i + 8));
+  const wrong = [];
+  for (let before = 0; before < 260; before += 1) {
+    const text = `error: ${'x'.repeat(before)} ${file} and ${'more '.repeat(20)}`;
+    for (const list of [[problem({ text })], judge('demo', { code: 3, text }, () => [], WEB)]) {
+      const short = said(list);
+      if (pieces.some((piece) => short.includes(piece))) wrong.push(`after ${before}: ${short.split('\n')[0]}`);
+    }
+  }
+  return wrong.length === 0 ? null : `${wrong.length} lines\n${wrong.slice(0, 5).join('\n')}`;
 });
 /** Every reason of check/mutate.mjs. Without a place the whole reason has to be there. */
 const REASONS = (file) => [

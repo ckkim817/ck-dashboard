@@ -57,7 +57,7 @@ async function checked(temp, pair, again, options) {
   const args = ['web/scripts/gate.mjs', 'merged', '--wait', String(wait), ...(isSwapped ? ['--swapped'] : [])];
   const { code, text } = await run(process.execPath, args, { cwd: temp, env: own });
   if (existsSync(path.join(temp, LOGS))) cpSync(path.join(temp, LOGS), path.join(repo, LOGS), { recursive: true });
-  const lines = text.replaceAll(`${temp}/`, '').replace(/^again: .*$/m, () => `again: ${again}`);
+  const lines = text.replace(/^again: .*$/m, () => `again: ${again}`);
   if (code === 0) return { code, text: null };
   if (code === 75) return { code, text: `${lines}\nNO RESULT merge: ${pair}. Neither good nor bad, so run it again when less is running` };
   const advice = 'Each side alone may be fine. Merge main into this branch, repair it there and run the gate again';
@@ -68,10 +68,12 @@ async function checked(temp, pair, again, options) {
 export async function merge(commit, { wait = 600, flags = '', env: known } = {}) {
   const ref = commit ?? 'HEAD';
   const again = `node web/scripts/gate.mjs merge${commit === undefined ? '' : ` ${commit}`}${flags}`;
+  // Outside of every checkout, so that neither git nor the search for node_modules/ finds the one of this branch. gate.mjs removes the folder around it.
+  const temp = path.join(realpathSync(tmpdir()), 'merged');
   let loose = [];
-  /** The verdict stays the last line. */
+  /** The verdict stays the last line. Every text goes through here, so none names the temporary folder. The inner gate calls it <temp> already (report.mjs). */
   const answer = (code, text) => {
-    const lines = text.split('\n');
+    const lines = text.replaceAll(path.dirname(temp), '<temp>').replaceAll('<temp>/merged/', '').split('\n');
     if (loose.length > 0) lines.splice(-1, 0, `not committed, so not part of this: ${some(loose)}`);
     return { code, text: lines.join('\n') };
   };
@@ -93,8 +95,6 @@ export async function merge(commit, { wait = 600, flags = '', env: known } = {})
     if (tried.status !== 0) throw new MergeError(`git merge-tree: ${tried.stderr.trim().split('\n')[0]}`);
     // Main has the page of web/. Then the merged files must have it, whatever the branch has deleted.
     const isSwapped = ask(['cat-file', '-e', `${main}:${PAGE}/third-party-notices.txt`]).status === 0;
-    // Outside of every checkout, so that neither git nor the search for node_modules/ finds the one of this branch. gate.mjs removes it.
-    const temp = path.join(realpathSync(tmpdir()), 'merged');
     for (const folder of [temp, path.join(repo, LOGS)]) mkdirSync(folder, { recursive: true });
     lay(tree, temp);
     const { code, text } = await checked(temp, pair, again, { wait, isSwapped, env: known });

@@ -298,6 +298,18 @@ define('samples: the copy of Tier 0 stays as it is, and no temporary file is lef
     ? null
     : `${fine.code} ${bad.code} ${bad.text}, kept: ${isKept}, left: ${left.join(', ')}`;
 });
+for (const [name, words] of [
+  ['no commit', () => []],
+  ['--base without a commit', () => ['--base']],
+  ['an empty commit', () => ['--base', '']],
+  ['a commit without --base', (sha) => [sha]],
+  ['one word too many', (sha) => ['--base', sha, 'more']],
+])
+  define(`samples: ${name} is a wrong command, not a failed check`, async (at) => {
+    const sha = git(at, 'rev-parse', 'HEAD').trim();
+    const { code, text } = await run(path.join(at, 'web'), 'node', ['scripts/static.mjs', 'base', ...words(sha)]);
+    return code === 2 && /^FAIL: .*node scripts\/static\.mjs base --base <commit>$/.test(text) ? null : `exit ${code}: ${text}`;
+  });
 define('looks.mjs says that there is no such commit, and opens no browser', async (at) => {
   const { code, text } = await run(at, 'node', ['web/e2e/looks.mjs', '--base', 'nothing']);
   return code === 1 && text === 'WRONG no commit is called nothing' ? null : `exit ${code}: ${text}`;

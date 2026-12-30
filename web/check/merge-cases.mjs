@@ -214,6 +214,33 @@ define(
   (at) => edit(at, 'web/bun.lock', (text) => text.replace(/^( *"valibot": \[.*?, "", \{ )/m, '$1"bin": { "knip-bun": "index.js" }, ')),
   [1, /valibot/, /^FAIL merge: could NOT be checked\. bun ci has failed in the merged files$/m],
 );
+// Every case looks for a path of the temporary folder. These make a tool print one: the folder itself, a file in a line that is cut, and a file before
+// the gate has begun.
+for (const [name, words, wanted] of [
+  ['the folder of the merged files', "gone: ${path.resolve('..')}", /gone: <temp>\/merged$/m],
+  ['a file in a long line', "${'x'.repeat(70)} ${path.resolve('demo.ts')} ${'y'.repeat(99)}", /x{70} (?!\/).* \.\. y+$/m],
+])
+  define(
+    `a test names ${name}`,
+    (at) =>
+      write(
+        at,
+        'web/check/demo.test.mjs',
+        `import path from 'node:path';
+import { test } from 'node:test';
+
+test('demo', () => {
+  throw new Error(\`${words}\`);
+});
+`,
+      ),
+    [1, /^1\. web\/check\/demo\.test\.mjs:5 /m, wanted],
+  );
+define('package.json is broken, and bun ci names its whole path', (at) => write(at, 'web/package.json', '{ demo\n'), [
+  1,
+  /^ *at web\/package\.json:1:\d+$/m,
+  /^FAIL merge: could NOT be checked\. bun ci has failed in the merged files$/m,
+]);
 define('origin does not answer', () => {}, [1, /^FAIL merge: could NOT be checked\. git fetch /m], {
   after: (at) => git(at, 'remote', 'set-url', 'origin', '/nowhere'),
 });

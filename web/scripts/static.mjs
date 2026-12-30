@@ -19,7 +19,7 @@ import {
 } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { isDeepStrictEqual } from 'node:util';
+import { isDeepStrictEqual, parseArgs } from 'node:util';
 import { base } from './base.mjs';
 import { exitOf } from './busy.mjs';
 
@@ -654,9 +654,23 @@ const oldSamples = async (web, commit) => {
   };
 };
 
+/** The commit in `--base <commit>`, or null when the command does not say one, or says something else too. */
+const commitIn = (args) => {
+  try {
+    return parseArgs({ args, options: { base: { type: 'string' } } }).values.base || null;
+  } catch {
+    return null;
+  }
+};
+
 if (import.meta.main) {
   const began = performance.now();
-  const [, , name, , commit] = process.argv;
+  const [, , name, ...words] = process.argv;
+  const commit = name === 'base' ? commitIn(words) : undefined;
+  if (commit === null) {
+    console.log('FAIL: say one commit to compare with, and nothing else: node scripts/static.mjs base --base <commit>');
+    process.exit(2);
+  }
   const part = { loo, base: (web) => oldSamples(web, commit) }[name] ?? check;
   let failure = null;
   const { out, note } = await part(process.cwd()).catch((error) => {

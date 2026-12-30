@@ -2,6 +2,7 @@
 // Claude Code hands an agent about 10,000 characters of a failed command (head and tail, no path to the rest), Codex about 10,000 tokens. So the
 // full text goes to a file first, and the short text names the file and the line in it.
 import { realpathSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { fileURLToPath } from 'node:url';
 
 export const LIMIT = { lines: 30, width: 220 };
@@ -22,7 +23,9 @@ const namesOf = (root) => {
     return [root];
   }
 };
-const strip = (text, root) => namesOf(root).reduce((rest, name) => rest.replaceAll(`${name}/`, ''), text);
+/** The temporary folder of a gate is gone when somebody reads this. It has to go before a line is cut, because nobody finds half of a path. */
+const hide = (text) => text.replaceAll(tmpdir(), '<temp>');
+const strip = (text, root) => hide(namesOf(root).reduce((rest, name) => rest.replaceAll(`${name}/`, ''), text));
 /** `bun check` and `tsc`. `deep` is the last line of a nested explanation, where TypeScript puts the exact reason. */
 export function readCheck(text, root) {
   const out = [];
@@ -305,7 +308,9 @@ export function causes(problems, changed = new Map()) {
 
 // ---- the text ----
 const cut = (text, width = LIMIT.width) => {
-  const line = text.replaceAll(/\u001B\[[0-9;]*m/g, '').replaceAll(/[\r\n\t]+/g, ' ');
+  const line = hide(text)
+    .replaceAll(/\u001B\[[0-9;]*m/g, '')
+    .replaceAll(/[\r\n\t]+/g, ' ');
   return line.length <= width ? line : `${line.slice(0, Math.ceil(width * 0.6) - 2)} .. ${line.slice(2 - Math.floor(width * 0.4))}`;
 };
 /** Without a file it is the part that failed. The compiler speaks of the whole project then. */
