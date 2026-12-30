@@ -1,5 +1,7 @@
 // Every state the page can be in, and the one function that moves it. No clock, no DOM, no fetch:
 // effects are data, and `transport` runs them.
+import type { Grid } from '../core/layout.ts';
+import { keep, keepEach } from '../core/keep.ts';
 import {
   assertNever,
   cleanTitle,
@@ -27,12 +29,13 @@ export type LiveBoard = {
   readonly scope: LiveScope;
   readonly cards: readonly Card[];
   readonly parents: readonly IssueKey[];
+  readonly grid: Grid;
 };
-export type SampleBoard = { readonly kind: 'sample'; readonly scope: SampleScope; readonly cards: readonly Card[] };
+export type SampleBoard = { readonly kind: 'sample'; readonly scope: SampleScope; readonly cards: readonly Card[]; readonly grid: Grid };
 export type Board = LiveBoard | SampleBoard;
 export type Roadmap = Ref & { readonly title: string };
 /** What a look brings: the cards of a board, or the roadmaps of the list. */
-type Entry = Ref & { readonly title: string; readonly meta: string };
+export type Entry = Ref & { readonly title: string; readonly meta: string };
 /** A read under way. `fresh`: what it brings is what the server has, as far as this page knows. A read from before a write of unknown result may be older. */
 type Read = { readonly ticket: Ticket; readonly fresh: boolean };
 
@@ -50,6 +53,8 @@ export type Place =
   | {
       readonly at: 'showing';
       readonly board: Board;
+      /** When the server made what is shown, as it wrote it. A 304 brings a new one for the very same board. */
+      readonly generatedAt: string;
       readonly open: IssueKey | null;
       readonly hover: Hover;
       readonly read: Read | null;
@@ -72,7 +77,7 @@ export type Create =
   | { readonly kind: 'roadmap'; readonly origin: RoadmapList; readonly title: string; readonly known: readonly Ref[] | null };
 export type Command = Create | { readonly kind: 'meta'; readonly origin: LiveScope; readonly key: IssueKey; readonly text: string };
 /** At most one write lives at a time, wherever the person goes meanwhile. */
-type Write =
+export type Write =
   | { readonly at: 'idle' }
   | { readonly at: 'sending'; readonly command: Command; readonly ticket: Ticket }
   /** No clear answer: the page looks at the origin of the command, never at the board on the screen.
@@ -86,7 +91,7 @@ export type Answer =
   | { readonly at: 'refused'; readonly code: string }
   /** `retryAfter`: Linear wants a pause and this much of it is left, whichever answer has said so. Until then the page asks for nothing by itself. */
   | { readonly at: 'unknown'; readonly retryAfter: Seconds | null };
-type Notice =
+export type Notice =
   | {
       readonly say: 'saved' | 'created' | 'partly' | 'refused' | 'unchanged' | 'unknown';
       readonly about: Command;
@@ -136,7 +141,7 @@ export type Event =
   | { readonly type: 'navigated'; readonly to: Address }
   | { readonly type: 'hoverDue'; readonly timer: Ticket }
   // the server. `home`: the only workspace that is connected, else null
-  | { readonly type: 'snapshotRead'; readonly ticket: Ticket; readonly board: Board }
+  | { readonly type: 'snapshotRead'; readonly ticket: Ticket; readonly board: Board; readonly generatedAt: string }
   | { readonly type: 'roadmapsRead'; readonly ticket: Ticket; readonly roadmaps: readonly Roadmap[]; readonly home: string | null }
   | { readonly type: 'readFailed'; readonly ticket: Ticket }
   | { readonly type: 'answered'; readonly ticket: Ticket; readonly answer: Answer }
@@ -160,6 +165,8 @@ const CLOSED: Form = { at: 'closed' };
 const IDLE: Write = { at: 'idle' };
 /** What the look has found, or null when there is no list to choose from. */
 const listOf = (write: Write): readonly Ref[] | null => (write.at === 'unsure' && write.found !== 'gone' ? write.found : null);
+const renewed = (held: Board, next: Board): Board =>
+  keep(held, { ...next, cards: keepEach(held.cards, next.cards), grid: keep(held.grid, next.grid) });
 const has = (board: Board, key: IssueKey | null): boolean => key !== null && board.cards.some((card) => card.key === key);
 const refsOf = (list: readonly Ref[]): readonly Ref[] => list.map(({ workspace, key }) => ({ workspace, key }));
 const isIn = (list: readonly Ref[] | null, ref: Ref): boolean => list !== null && list.some((other) => isSameRef(other, ref));
@@ -511,6 +518,7 @@ export function update(state: State, event: Event): Step {
             place: {
               at: 'showing',
               board: event.board,
+              generatedAt: event.generatedAt,
               open: has(event.board, place.wanted) ? place.wanted : null,
               hover: NONE,
               read: null,
@@ -528,7 +536,8 @@ export function update(state: State, event: Event): Step {
           ...state,
           place: {
             ...place,
-            board: event.board,
+            board: renewed(place.board, event.board),
+            generatedAt: event.generatedAt,
             open: has(event.board, card) ? card : null,
             hover: NONE,
             read: null,

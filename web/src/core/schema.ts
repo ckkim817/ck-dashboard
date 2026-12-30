@@ -286,10 +286,12 @@ export const Overview = v.object({
 export type Overview = v.InferOutput<typeof Overview>;
 
 // Answers to writes
-const CreatedRoadmap = v.object({ identifier: issueKey, url: v.nullable(text) });
-const SavedMeta = v.object({ identifier: issueKey, changed: flag, meta });
+export const CreatedRoadmap = v.object({ identifier: issueKey, url: v.nullable(text) });
+export const CreatedIssue = v.object({ identifier: issueKey, url: v.nullable(text), warnings: v.array(text) });
+export const SavedMeta = v.object({ identifier: issueKey, changed: flag, meta });
+export const ChangedLink = v.object({ changed: flag });
 /** `data` of a `partial_failure`: the issue exists, and these relations are missing. */
-const Partial = v.object({
+export const Partial = v.object({
   created: CreatedRoadmap,
   failed: v.pipe(
     v.array(v.object({ kind: v.picklist(['blocked-by', 'blocks']), other: issueKey, code: text, message: text })),

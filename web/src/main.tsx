@@ -102,12 +102,14 @@ function Ready({ at, from }: { readonly at: State['place']['at']; readonly from:
   return null;
 }
 let state: State;
+/** One function for all renders. With a new one each time every card would be drawn again. */
+const fromPerson = (event: Event): void => send(event);
 /** What a person has asked for goes out at once, also while Linear wants a pause. */
 function apply([next, effects]: Step, why: Why): void {
   state = next;
   root.render(
     <>
-      <App state={state} send={(event) => send(event)} now={Date.now()} zone={zone} />
+      <App state={state} send={fromPerson} zone={zone} />
       <Ready at={state.place.at} from={performance.now()} />
     </>,
   );
@@ -131,6 +133,10 @@ function send(event: Event, why: Why = 'person'): void {
   apply(step, why);
 }
 addEventListener('popstate', () => send({ type: 'navigated', to: read(location.search) }));
+// The server ends a write that it has got, but nobody would hear how it went, and a question would be gone.
+addEventListener('beforeunload', (event) => {
+  if (state.write.at !== 'idle') event.preventDefault();
+});
 document.addEventListener('visibilitychange', () => transport.setVisible(document.visibilityState === 'visible'));
 transport.setVisible(document.visibilityState === 'visible'); // a tab may be opened in the background
 for (const type of ['pointerdown', 'pointermove', 'keydown', 'wheel'] as const)
