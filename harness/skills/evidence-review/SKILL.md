@@ -51,3 +51,5 @@ Blocking: title, evidence, why it blocks
 Suggestions: at most three
 Dropped: <count>
 ```
+
+12. **This report is for Linear only.** If you also write a review or comment on the GitHub PR, write it as a person would: what you checked and what you saw, then each finding with its place and the change it needs, or that nothing needs to change. Leave out the line names of the report, stage numbers such as `Stage 4`, and AI or model names, unless the PR itself is about them.
