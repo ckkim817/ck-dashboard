@@ -45,5 +45,5 @@ This adds the Linear steps to the `worker-rules` skill, which you load first. Re
 
 ## Report
 
-10. **One Linear comment per hand-in.** Head it `[Stage <n> 완료]` or `[Stage <n> 수정 <k>]`. Give the result, the commit or PR, the AC table, decisions you made, and what is left. Correct your own comment by editing it.
+10. **One Linear comment per hand-in.** Head it `[Stage <n> 완료]` or `[Stage <n> 수정 <k>]`. Give the result, the commit or PR, the AC table, decisions you made, and what is left. Correct your own comment by editing it. This form is for Linear only: in a GitHub PR comment, write as a person would, without stage numbers, report line names, or AI or model names, unless the PR itself is about them.
 11. **Then one `worker_done`.** Do not wait for the review or the merge. The orchestrator sends findings back to you.

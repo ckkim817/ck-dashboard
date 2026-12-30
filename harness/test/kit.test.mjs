@@ -408,6 +408,35 @@ test('worker-rules and SOUL.md ask for polite Korean in the same places', () => 
   assert.deepEqual(politeGaps(broken(SOUL, 'PR 본문, ', ''), soul), ['PR 본문']);
 });
 
+/** What the kit no longer says about its two readers: Linear gets the forms, GitHub and the owner get plain explanations. */
+function audienceGaps({ review = EVIDENCE_REVIEW, worker = WORKER_SKILL, soul = SOUL } = {}) {
+  const line = (name) => soul.split('\n').find((candidate) => candidate.startsWith(`- **${name}**`)) ?? '';
+  const skill = ['for Linear only', 'GitHub PR', 'as a person would', 'stage numbers', 'AI or model names', 'unless the PR itself is about them'];
+  const needed = {
+    review: [rule(review, 12), [...skill, 'line names of the report']],
+    worker: [rule(worker, 10), [...skill, 'report line names']],
+    writing: [line('글'), ['GitHub PR 리뷰와 코멘트', '사람이 쓴 것처럼', '리뷰 보고 양식', '단계 번호', 'AI/모델 이름', 'PR이 그것을 다룰 때가 아니면', 'Linear 댓글에만']],
+    report: [line('보고'), ['억지로 줄이지 않는다', '전문 용어를 쉽게 풀어', '무엇을 하는지', '왜 필요한지', '어떤 효과가 있는지', '확인하지 않은 것은 확인하지 않았다고']],
+  };
+  const gaps = Object.entries(needed).flatMap(([name, [text, parts]]) => parts.filter((part) => !text.includes(part)).map((part) => `${name}: ${part}`));
+  return line('보고').includes('짧게') ? [...gaps, 'report: 짧게'] : gaps;
+}
+
+test('the forms for Linear stay out of GitHub, and the owner gets a full explanation', () => {
+  assert.deepEqual(audienceGaps(), []);
+  const review = (from, to) => audienceGaps({ review: broken(EVIDENCE_REVIEW, from, to) });
+  const worker = (from, to) => audienceGaps({ worker: broken(WORKER_SKILL, from, to) });
+  const soul = (from, to) => audienceGaps({ soul: broken(SOUL, from, to) });
+  assert.deepEqual(review('stage numbers such as `Stage 4`, ', ''), ['review: stage numbers']);
+  assert.deepEqual(review(', unless the PR itself is about them', ''), ['review: unless the PR itself is about them']);
+  assert.deepEqual(worker('This form is for Linear only: in', 'In'), ['worker: for Linear only']);
+  assert.deepEqual(worker(', unless the PR itself is about them', ''), ['worker: unless the PR itself is about them']);
+  assert.deepEqual(soul(', 단계 번호(`Stage 4`)', ''), ['writing: 단계 번호']);
+  assert.deepEqual(soul('PR이 그것을 다룰 때가 아니면 ', ''), ['writing: PR이 그것을 다룰 때가 아니면']);
+  assert.deepEqual(soul('왜 필요한지, ', ''), ['report: 왜 필요한지']);
+  assert.deepEqual(soul('남은 일 순서로 쓴다', '남은 일 순서로 짧게 쓴다'), ['report: 짧게']);
+});
+
 const publicProblems = (text) => matching(text, [...Object.values(GUARDS), BANNED_PUNCT]);
 
 test('the kit contains nothing a public repository must not', () => {
