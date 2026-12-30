@@ -457,11 +457,14 @@ for (const start of ['before', 'during']) {
       const reached = Promise.withResolvers();
       const gate = Promise.withResolvers();
       t.after(() => gate.resolve());
+      // Both ends have to hold the old relations before the write goes on. If one of them had the new relation, the two records
+      // would disagree, and that alone would make the next snapshot right.
+      const waiting = new Set(['DEMO-6', 'DEMO-8']);
       let old;
       const beginRead = async () => {
         w.hooks.read = async (key) => {
-          if (key !== 'DEMO-8') return;
-          reached.resolve(); // it holds the old relations now
+          if (!waiting.delete(key)) return;
+          if (waiting.size === 0) reached.resolve();
           await gate.promise;
         };
         old = w.snapshot({ refresh: true }, sameClient ? writer : w.client());
@@ -473,8 +476,10 @@ for (const start of ['before', 'during']) {
       await writer.addRelation('DEMO-8', 'DEMO-6', 'blocks');
       gate.resolve();
       await old;
-      const saved = JSON.parse(readFileSync(w.record('DEMO-8'), 'utf8'));
-      assert.equal(saved.relations.some(({ relatedIssue }) => relatedIssue.identifier === 'DEMO-6'), false, 'the old relations were saved');
+      for (const [key, other] of [['DEMO-6', 'DEMO-8'], ['DEMO-8', 'DEMO-6']]) {
+        const { relations } = JSON.parse(readFileSync(w.record(key), 'utf8'));
+        assert.equal(relations.some(({ relatedIssue }) => relatedIssue.identifier === other), false, `${key} was saved with its old relations`);
+      }
       const next = await w.snapshot();
       assert.deepEqual(next, await w.plain());
       assert.ok(hasNewEdge(next));
