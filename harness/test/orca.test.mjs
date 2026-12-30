@@ -179,7 +179,8 @@ test('every method builds exactly the documented arguments', async (t) => {
   assert.deepEqual(calls().map(({ argv }) => argv.join(' ')), table.map(([, expected]) => `${expected} --json`));
 
   const covered = new Set(table.map(([call]) => /client\.(\w+)/.exec(String(call))[1]));
-  assert.deepEqual(Object.keys(client).filter((name) => !covered.has(name)), ['addComment'], 'addComment is covered by the body tests');
+  assert.deepEqual(Object.keys(client).filter((name) => !covered.has(name)), ['lockWrites', 'addComment'],
+    'lockWrites starts no Orca, addComment is covered by the body tests');
 });
 
 test('comment arguments keep the body file next to the other flags', async (t) => {

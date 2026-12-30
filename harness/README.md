@@ -15,6 +15,7 @@ lib/loop.mjs           review comments -> fix, relay to a new worker, or ask the
 lib/pr-check.mjs       rules for PR text, commits and added lines                   (pure)
 lib/skills.mjs         check the agent skills and install them for every agent
 lib/slot-lock.mjs      slots that limit how many heavy commands run at once
+lib/write-lock.mjs     one change of metadata or dependencies at a time on this machine
 lib/snap.mjs           save a working folder without a commit and put it back
 bin/roadmap-ctl.mjs    the command line interface
 bin/skills-ctl.mjs     the command line interface for the agent skills
@@ -49,7 +50,7 @@ With `--json`, stdout is exactly one document: `{ "ok": true, "result": … }` o
 | 0 | Success, also when there are warnings |
 | 1 | Failure in Orca, Linear or this tool |
 | 2 | Wrong usage or an invalid value |
-| 3 | Refused or a precondition is missing (`would_create_cycle`, `port_in_use`, `not_found`, …) |
+| 3 | Refused or a precondition is missing (`would_create_cycle`, `write_busy`, `port_in_use`, `not_found`, …) |
 
 | Environment variable | Purpose |
 | -- | -- |
@@ -61,6 +62,19 @@ With `--json`, stdout is exactly one document: `{ "ok": true, "result": … }` o
 | `ORCA_BOTS_DIR` | Bot folders, default `~/.orca/bots` |
 
 An empty scope flag or `--workspace ""` is refused with exit code 2. An empty variable counts as not set.
+
+### Changes at the same time
+
+Orca has no write that is refused when the issue changed since it was read. So `meta set`, `dep add` and removing a `soft` dependency hold a
+lock from their first read to their last check, and so do the same requests to the dashboard server. One lock is for metadata, which includes
+`soft` dependencies, and one is for all other dependencies.
+
+- A change waits up to 60 seconds for its lock. Then it ends with `write_busy` (exit code 3, HTTP 409) and `data.holders`, the pids that hold
+  the lock. It has changed nothing, so you can repeat it. The lock of a killed process is free again at the next request.
+- The locks are `roadmap-meta` and `roadmap-dependencies` in the folder of [`slot-lock`](#slot-lock) (`SLOT_LOCK_DIR`). Processes with
+  different folders do not see each other. Without a writable folder nothing is changed.
+- The locks know only this tool on this machine. A direct `orca linear save-issue`, the Linear app or another computer can still change an issue
+  between the read and the write.
 
 ## Reviews and pull requests
 
@@ -123,6 +137,7 @@ slot-lock --pool browser --wait 60 -- <command> # gives up after 60 seconds; 0 t
 
 - Only options before the first `--` belong to `slot-lock`. Its own messages go to stderr and end with a code such as `[slot_timeout]`.
 - `SLOT_LOCK_DIR` is the folder of the slots, by default `~/.local/state/slot-lock`. Every process that should share slots needs the same one.
+  The [locks for changes](#changes-at-the-same-time) are there too.
 - The command gets a process group of its own. SIGINT, SIGTERM and SIGHUP are passed on to the group, and SIGKILL follows after 5 seconds (one
   second less for each `slot-lock` around this one).
   What the command leaves running in its group is ended too. A command that reads from the terminal does not work.
@@ -281,11 +296,11 @@ roadmap, poll about once a minute while the page is visible.
 | 400 | `invalid_argument`, `invalid_json`, `invalid_meta_value`, `scope_required`, `ambiguous_workspace`, invalid values reported by Orca |
 | 403 | `forbidden_host`, `forbidden_origin` |
 | 404, 405 | `not_found`, `method_not_allowed` |
-| 409 | `would_create_cycle`, `cycle_check_incomplete` |
+| 409 | `would_create_cycle`, `cycle_check_incomplete`, `write_busy` |
 | 413, 415 | `body_too_large`, `unsupported_media_type` |
 | 500 | `internal`; the details are in the log |
 | 502 | `partial_failure`, `meta_verify_failed`, `dep_remove_failed`, `relations_unavailable`, any other Orca or Linear error |
-| 503, 504 | Orca or Linear is not available, limits the rate (`Retry-After`), or does not answer in time; `shutting_down`: this server ends |
+| 503, 504 | Orca or Linear is not available, limits the rate (`Retry-After`: whole seconds from 1 to 86400, left out when Orca names no usable time), or does not answer in time; `shutting_down`: this server ends |
 
 The full table is `STATUS_BY_CODE` in [`dashboard/http.mjs`](dashboard/http.mjs). Never repeat a write automatically: after `partial_failure`
 the issue exists (`data.created`), and only the relations in `data.failed` are missing. After `shutting_down` a write may have happened or

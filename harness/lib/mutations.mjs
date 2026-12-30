@@ -64,6 +64,23 @@ async function confirmWrite(write, landed) {
   }
 }
 
+/**
+ * Runs `task`, which reads, decides and writes, while no other process of this machine does the same. Two at once could undo each other or
+ * close a dependency cycle.
+ */
+async function exclusively(orca, name, task) {
+  const { release, holders } = await orca.lockWrites(name);
+  if (!release) {
+    throw new RoadmapError('write_busy',
+      `Another change is still running (pid ${holders.join(', ') || 'unknown'}). Nothing was changed, so you can try again`, { holders });
+  }
+  try {
+    return await task();
+  } finally {
+    release();
+  }
+}
+
 // ---------------------------------------------------------------------------------------------
 // Create
 // ---------------------------------------------------------------------------------------------
@@ -146,9 +163,14 @@ const describeIssue = async (orca, key, workspace) => {
   return result.issue ?? result;
 };
 
-/** Read, patch, write, read back. `makePatch(meta)` may return null when there is nothing to do. */
-async function updateMeta({ orca, workspace, id, makePatch }) {
+/** `makePatch(meta)` may return null when there is nothing to do. */
+async function updateMeta({ orca, id, ...change }) {
   const key = issueKey(id, 'issue');
+  return exclusively(orca, 'meta', () => writeMeta({ orca, key, ...change }));
+}
+
+/** Read, patch, write, read back. */
+async function writeMeta({ orca, workspace, key, makePatch }) {
   const issue = await describeIssue(orca, key, workspace);
   const body = issue.description ?? '';
   const current = parseRoadmapMeta(body).meta;
@@ -277,7 +299,11 @@ export async function addDependency({ orca, workspace, id, kind, other, force = 
     });
     return { changed };
   }
+  return exclusively(orca, 'dependencies', () => addRelation({ orca, workspace, self, target, from, to, kind, force }));
+}
 
+/** Read, check for a cycle, add. With `force` the lock still counts, so that the check of another process sees this relation. */
+async function addRelation({ orca, workspace, self, target, from, to, kind, force }) {
   const view = await readEdges(orca, self, workspace);
   const edge = { kind, from, to };
   if (hasEdge(view.edges, edge)) return { changed: false };

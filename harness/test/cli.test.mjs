@@ -504,7 +504,7 @@ test('exit codes follow the error code', async () => {
   const codes = {
     1: ['meta_verify_failed', 'partial_failure', 'dep_remove_failed', 'internal'],
     2: ['invalid_meta_value', 'invalid_argument', 'usage', 'scope_required', 'ambiguous_workspace'],
-    3: ['would_create_cycle', 'cycle_check_incomplete', 'not_found'],
+    3: ['would_create_cycle', 'cycle_check_incomplete', 'write_busy', 'not_found'],
   };
   const run = async (error) => runCli(['dep', 'add', 'DEMO-3', '--blocks', 'DEMO-4', '--json'], recordingMutations(error));
   for (const [exit, list] of Object.entries(codes)) {
@@ -583,6 +583,15 @@ test('write commands map every option', async () => {
   });
   const bare = await mapped(['issue', 'create', '--parent', PARENT, '--title', 'T']);
   assert.deepEqual([bare.body, bare.meta, bare.blockedBy], [undefined, {}, []]);
+});
+
+test('a change that has to wait too long for another one is refused', async () => {
+  const orca = Object.assign(createFakeOrca(loadDemo()), { lockWrites: async () => ({ holders: ['41'] }) });
+  for (const argv of [['meta', 'set', 'DEMO-3', 'order=3'], ['dep', 'add', 'DEMO-8', '--soft', 'DEMO-6'], ['dep', 'add', 'DEMO-8', '--blocks', 'DEMO-6', '--force']]) {
+    const { code, json: { ok, error } } = await runCli([...argv, '--json'], { orca });
+    assert.deepEqual([code, ok, error.code, error.data], [3, false, 'write_busy', { holders: ['41'] }], argv.join(' '));
+  }
+  assert.deepEqual(orca.calls, []);
 });
 
 test('write commands work through the real library', async () => {

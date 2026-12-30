@@ -8,8 +8,9 @@ const RETURN_MS = 30_000; // data younger than this is good enough when the page
 const SETTLE_MS = 1500; // writes that follow each other this closely share one read
 
 /**
- * Seconds between two automatic reads. One read costs about one Linear call per issue, so this keeps
- * a page near 600 calls an hour, a quarter of the limit.
+ * Seconds between two automatic reads. One read costs about one Linear call per issue and four more, so a page
+ * makes at most 600 calls an hour up to 146 issues, a quarter of what an API key may do (2,500). From there on the
+ * limit of 15 minutes decides: 604 calls at 147 issues and 1,016 at 250, the most that a snapshot holds.
  */
 export const pollInterval = (issueCount) => Math.min(MAX_SECONDS, Math.max(MIN_SECONDS, 6 * (issueCount + 4)));
 

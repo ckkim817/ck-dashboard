@@ -8,6 +8,8 @@ import test from 'node:test';
 import { setTimeout as delay } from 'node:timers/promises';
 
 import { STATUS_BY_CODE, toHttpError } from '../dashboard/http.mjs';
+import { createApi } from '../dashboard/public/js/core/api.mjs';
+import { createSync } from '../dashboard/public/js/core/sync.mjs';
 import { createDashboardServer } from '../dashboard/server.mjs';
 import { OrcaError } from '../lib/orca.mjs';
 import { RoadmapError, fetchWorkspaceOverview } from '../lib/sync.mjs';
@@ -562,6 +564,19 @@ test('a failed write does not stop the next one', async (t) => {
 
 // --- errors -----------------------------------------------------------------------------------
 
+test('a change that has to wait too long for another one is 409', async (t) => {
+  const { request, orca } = await start(t);
+  orca.lockWrites = async () => ({ holders: ['41'] });
+  for (const [method, target, body] of [
+    ['PATCH', '/api/issues/DEMO-4/meta', { meta: { code: 'X' } }], ['POST', '/api/issues/DEMO-8/deps', { kind: 'blocks', other: 'DEMO-6' }],
+  ]) {
+    const busy = await request(method, target, body);
+    assertError(busy, 409, 'write_busy', target);
+    assert.deepEqual(busy.json.error.data, { holders: ['41'] });
+  }
+  assert.deepEqual(orca.calls, []);
+});
+
 test('every error code has its status', () => {
   const table = {
     400: ['invalid_argument', 'invalid_json', 'invalid_meta_value', 'scope_required', 'ambiguous_workspace', 'orca_invalid_argument',
@@ -570,7 +585,7 @@ test('every error code has its status', () => {
     403: ['forbidden_host', 'forbidden_origin'],
     404: ['not_found', 'linear_issue_not_found'],
     405: ['method_not_allowed'],
-    409: ['would_create_cycle', 'cycle_check_incomplete'],
+    409: ['would_create_cycle', 'cycle_check_incomplete', 'write_busy'],
     413: ['body_too_large', 'linear_body_too_large'],
     415: ['unsupported_media_type'],
     500: ['internal'],
@@ -620,6 +635,47 @@ test('a rate limit carries Retry-After', async (t) => {
   assert.equal(limited.headers['retry-after'], '13');
   data = undefined;
   assert.equal((await get(SNAPSHOT)).headers['retry-after'], undefined);
+});
+
+// [what Orca says, the header]
+const RETRY_AFTER = [
+  [12.2, '13'], [0.2, '1'], ['12', '12'], ['12.2', '13'], [86_400, '86400'], [86_401, '86400'], [2_147_484, '86400'], [1e21, '86400'],
+  ...[Infinity, 'Infinity', -Infinity, NaN, 0, -1, -0.5, 'abc', '', ' ', 'Wed, 21 Oct 2026 07:28:00 GMT', true, [5], {}, null, undefined]
+    .map((value) => [value, undefined]),
+];
+
+test('Retry-After is a whole number of seconds up to a day, or not there', async (t) => {
+  let retryAfter;
+  const { get } = await start(t, { overrides: { listIssues: () => { throw new FakeOrcaError('linear_rate_limited', { retryAfter }); } } });
+  for (const [value, header] of RETRY_AFTER) {
+    retryAfter = value;
+    const limited = await get(SNAPSHOT);
+    assertError(limited, 503, 'linear_rate_limited');
+    assert.equal(limited.headers['retry-after'], header, `${typeof value} ${value}`);
+  }
+});
+
+test('no Retry-After makes the page ask for a timer that fires at once', async (t) => {
+  let retryAfter;
+  const limit = () => { throw new FakeOrcaError('linear_rate_limited', { retryAfter }); };
+  const { port } = await start(t, { overrides: { listIssues: limit, getIssue: limit } });
+  const api = createApi({ fetch: (target, options) => fetch(`http://127.0.0.1:${port}${target}`, options) });
+  for (const [value, header] of RETRY_AFTER) {
+    retryAfter = value;
+    const timers = [];
+    const sync = createSync({
+      read: (target, options) => api.snapshot({ parent: target }, options), apply() {}, onStatus() {},
+      clock: () => 0, setTimer: (_run, ms) => timers.push(ms), clearTimer() {},
+    });
+    assert.equal(await sync.open('DEMO-2'), false);
+    const error = await api.patchMeta('DEMO-4', { meta: { order: 1 } }).then(() => assert.fail('expected a rejection'), (cause) => cause);
+    void sync.afterWrite({ retryAfter: error.retryAfter });
+    // The next poll after the failed read, then the read after the write. Without a header they wait as after any other failure.
+    const seconds = Number(header ?? 0);
+    assert.deepEqual(timers, [Math.max(60, seconds) * 1000, Math.max(1.5, seconds) * 1000], `${typeof value} ${value}`);
+    assert.ok(timers.every((ms) => ms > 0 && ms <= 2_147_483_647));
+    sync.stop();
+  }
 });
 
 test('internal details stay out of the response', async (t) => {

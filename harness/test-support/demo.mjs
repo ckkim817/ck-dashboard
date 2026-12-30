@@ -154,7 +154,7 @@ export function createFakeOrca(demo, overrides = {}) {
     listBots: () => demo.bots,
     setBot: () => ({}),
   };
-  const client = { calls };
+  const client = { calls, lockWrites: async () => ({ release() {} }) };
   for (const [name, method] of Object.entries(methods)) {
     client[name] = async (...args) => {
       calls.push([name, ...args]);
