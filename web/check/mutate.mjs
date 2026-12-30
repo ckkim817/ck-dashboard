@@ -1,7 +1,7 @@
-// node web/check/mutate.mjs [--file state/page.ts ...] [--lines state/page.ts:186-200 ...] [--seconds <n>] [--workers 4] [--seed 1] [--limit 60] [--harness <dir>] [--json <file>]: is every small change of `core`, `state` and `transport` noticed?
+// node web/check/mutate.mjs [--file state/page.ts ...] [--lines state/page.ts:186-200 ...] [--seconds <n>] [--workers 4] [--seed 1] [--harness <dir>] [--json <file>]: is every small change of `core`, `state` and `transport` noticed?
 // The compiler sees all mutants in one run. Those that compile go to the check of their file (judges.mjs), in seeded order, until all have an answer or `--seconds` are over.
-// A mutant without an answer after `--limit` seconds is named and counts as not reached. On a busy computer it is only slow, and calling it noticed would hide a survivor.
-// One that never ends is noticed, and so is one that fills the memory: its own thread has worked 50 times as long as the unchanged file needs, however busy the computer is.
+// The time on the wall ends no mutant: on a busy computer it is only slow, and calling it noticed would hide a survivor.
+// One that never ends is noticed, and so is one that waits for ever or fills the memory: its own thread has worked 10 times as long as the unchanged file needs, however busy the computer is.
 // One mutant that was not reached, or the unchanged file without an answer: exit 75, no result. A survivor alone is no failure: the list is for people.
 // A part that V8 does not count (`must`) goes first and always, whatever the compiler and the clock say. When it throws and nobody notices, no test ran it: exit 1.
 import { spawnSync } from 'node:child_process';
@@ -14,8 +14,10 @@ import { BusyError, exitOf } from '../scripts/busy.mjs';
 import { told } from '../scripts/unrun.mjs';
 import { JUDGE, judges } from './judges.mjs';
 const web = path.join(import.meta.dirname, '..');
-const ENDLESS = { times: 50, ms: 10_000, look: 2000 };
-const MEMORY = { maxOldGenerationSizeMb: 1500 }; // the largest small world needs 300 MB
+const ENDLESS = { times: 10, ms: 10_000, look: 2000 };
+/** More than `mb` is noticed: what survives needs up to 1,000. The thread itself may take more, because V8 can end the whole process when a thread reaches its own limit. */
+const FULL = { mb: 2500, look: 250 };
+const MEMORY = { maxOldGenerationSizeMb: 4096 };
 if (!isMainThread) {
   // A promise that fails and that nobody waits for would end a test run, so it counts as noticed. It is told one turn later, before the next mutant comes.
   const judge = await judges(workerData);
@@ -24,7 +26,11 @@ if (!isMainThread) {
     process.on(kind, (error) => {
       lost ??= `threw ${error?.name ?? error}, and nobody waited for it`;
     });
-  parentPort.on('message', async ({ by, file }) => {
+  parentPort.on('message', async ({ by, file, ping }) => {
+    if (ping) {
+      parentPort.postMessage({ pong: process.threadCpuUsage().user + process.threadCpuUsage().system });
+      return;
+    }
     lost = null;
     const found = await judge(by, file);
     await new Promise((done) => {
@@ -35,6 +41,14 @@ if (!isMainThread) {
   parentPort.postMessage('ready');
 } else await main();
 
+/** Every reason is one line with `WRONG`, and the verdict is always the last line. When a control has failed, no number means anything. */
+function finish(reasons, { all = 0, compiler = 0, noticed = 0, survived = 0, open = 0 } = {}) {
+  for (const reason of reasons) console.log(`WRONG ${reason.trim().replaceAll(/\s*\n\s*/g, ' ')}`);
+  if (reasons.length > 0) process.exitCode = 1;
+  console.log(
+    `${process.exitCode ? 'FAIL' : 'ok'} ${all} mutants: compiler ${compiler}, noticed ${noticed}, survived ${survived}, not reached ${open}`,
+  );
+}
 async function main() {
   const { mutantsOf, close } = await import('./mutants.mjs');
   const { values: o } = parseArgs({
@@ -43,7 +57,6 @@ async function main() {
       seconds: { type: 'string', default: 'Infinity' },
       workers: { type: 'string', default: '4' },
       seed: { type: 'string', default: '1' },
-      limit: { type: 'string', default: '60' },
       lines: { type: 'string', multiple: true, default: [] },
       harness: { type: 'string', default: path.join(web, '../harness') },
       json: { type: 'string' },
@@ -60,22 +73,23 @@ async function main() {
   try {
     lines = told(web, o.lines);
   } catch (error) {
-    console.error(error.message);
-    process.exitCode = 1;
+    finish([error.message]);
     return;
   }
   const files = o.file ?? (o.lines.length ? [...lines.keys()].filter(isCode) : there);
   if (!files.length) {
-    console.log('no file with code has changed: survived 0, not reached 0');
+    console.log('ok 0 mutants: no file with code has changed');
     return;
   }
   // Every mutant lies beside its original in a copy of src/, as `core/ids.m-12.ts`. So no import has to be written again, whatever its quotes and its folder, and nothing is written into the project.
   const dir = mkdtempSync(path.join(tmpdir(), 'ck-mutants-'));
   const wrong = [];
-  const late = [];
   try {
-    const nobody = [...there, ...files].filter((file) => !JUDGE[file]);
-    if (nobody.length) throw new Error(`nobody checks ${nobody.join(', ')}: write it into check/judges.mjs`);
+    for (const file of new Set([...there, ...files])) if (!JUDGE[file]) wrong.push(`nobody checks ${file}: write it into check/judges.mjs`);
+    if (wrong.length) {
+      finish(wrong);
+      return;
+    }
     const texts = Object.fromEntries(files.map((file) => [file, readFileSync(path.join(web, 'src', file), 'utf8')]));
     const mutants = files.flatMap((file) =>
       mutantsOf(path.basename(file), texts[file], lines.get(file) ?? null).map((m) => ({ ...m, of: file, by: JUDGE[file] })),
@@ -124,7 +138,10 @@ async function main() {
     if (sick >= 0) wrong.push(`the unchanged copy does not compile: ${said[sick]}`);
     if (!bad.has('typo')) wrong.push('the planted type error was not reported');
     if (bad.has(null)) wrong.push(`a message without a mutant: ${said[names.indexOf(null)]}`);
-    if (wrong.length) throw new Error(wrong.join('\n'));
+    if (wrong.length) {
+      finish(wrong);
+      return;
+    }
     const plants = [];
     if (files.includes('state/promises.ts')) {
       const { PLANTS, planted } = await import('./plant.mjs');
@@ -158,7 +175,7 @@ async function main() {
     // The fourth control goes first in the queue: a check that rejects the unchanged file, or cannot even start, would call every mutant noticed.
     const queue = [...controls, ...alive.toSorted((a, b) => b.must - a.must)];
     const stop = (it, what, list = wrong) => {
-      list.push(`the check "${it.by}" does not accept the unchanged ${it.of}: ${what}`);
+      list.push(`the check ${it.by} does not accept the unchanged ${it.of}: ${what}`);
       at = queue.length;
     };
     const need = { harness: path.resolve(o.harness), plants };
@@ -170,9 +187,13 @@ async function main() {
             let worker;
             /** What the thread is asked at the moment, or null. */
             let current = null;
-            let timer;
             let clock;
+            let scale;
             let from;
+            /** Answers in a row in which the thread had nothing to do. */
+            let idle = 0;
+            let before = null;
+            let isAsked = false;
             /** How long the thread has worked for it, in ms. A thread in a loop answers this too. */
             const worked = async () => {
               const [a, b] = [await from, await worker.cpuUsage()];
@@ -183,11 +204,10 @@ async function main() {
               if (current === null) return;
               const mine = current;
               current = null;
-              clearTimeout(timer);
               clearInterval(clock);
+              clearInterval(scale);
               if (!mine.control) {
                 mine.found = found;
-                mine.slow = found === undefined;
                 if (found) {
                   const rule = found
                     .replace(/ in [\w ]+$/, '')
@@ -195,8 +215,7 @@ async function main() {
                     .slice(0, 60);
                   by[rule] = (by[rule] ?? 0) + 1;
                 }
-              } else if (found === undefined) stop(mine, `no answer in ${o.limit} s`, late);
-              else if (found) stop(mine, found);
+              } else if (found) stop(mine, found);
               else needs[mine.of] = await worked();
               if (isLost) {
                 await worker.terminate();
@@ -213,25 +232,47 @@ async function main() {
               at += 1;
               current = mine;
               from = worker.cpuUsage();
-              timer = setTimeout(() => settle(undefined, true), Number(o.limit) * 1000);
+              idle = 0;
+              before = null;
               clock = setInterval(async () => {
+                if (current === mine && !isAsked) {
+                  isAsked = true;
+                  worker.postMessage({ ping: true });
+                }
                 const ms = await worked().catch(() => 0);
                 if (current === mine && mine.of in needs && ms > Math.max(ENDLESS.ms, ENDLESS.times * needs[mine.of]))
                   await settle('never ends', true);
               }, ENDLESS.look);
+              scale = setInterval(async () => {
+                const heap = await worker.getHeapStatistics().catch(() => null);
+                if (current === mine && heap !== null && heap.used_heap_size > FULL.mb * 2 ** 20) await settle('fills the memory', true);
+              }, FULL.look);
               worker.postMessage(mine);
             };
             const start = (go) => {
+              isAsked = false;
               worker = new Worker(new URL(import.meta.url), { workerData: need, resourceLimits: MEMORY });
-              worker.on('message', (found) => (found === 'ready' ? go() : settle(found)));
+              worker.on('message', (found) => {
+                if (found?.pong === undefined) {
+                  if (found === 'ready') go();
+                  else void settle(found);
+                  return;
+                }
+                isAsked = false;
+                idle = before !== null && found.pong - before < 5000 ? idle + 1 : 0;
+                before = found.pong;
+                if (current !== null && idle >= 5) void settle('waits for ever', true);
+              });
               worker.on('error', (error) => (error.code === 'ERR_WORKER_OUT_OF_MEMORY' ? settle('fills the memory', true) : fail(error)));
             };
             start(next);
           }),
       ),
     );
-    if (wrong.length) throw new Error(wrong.join('\n'));
-    if (late.length) throw new BusyError(late.join('\n'));
+    if (wrong.length) {
+      finish(wrong);
+      return;
+    }
     const list = alive
       .filter(({ found }) => found === null)
       .sort((a, b) => files.indexOf(a.of) - files.indexOf(b.of) || a.line - b.line || a.column - b.column)
@@ -260,22 +301,29 @@ async function main() {
     console.log(
       `${(compiled / 1000).toFixed(1)} s to compile, ${((performance.now() - began) / 1000).toFixed(1)} s in all, seed ${o.seed}\n${JSON.stringify(by)}\n${list.join('\n')}`,
     );
-    for (const { of, line, column, what } of alive.filter(({ slow }) => slow))
-      console.log(`no answer in ${o.limit} s: ${of}:${line}:${column} ${what}`);
-    for (const { of, line, column, what } of alive.filter(({ must, found }) => must && found === null)) {
-      console.error(`no test runs this: ${of}:${line}:${column} ${what}`);
-      process.exitCode = 1;
-    }
+    const unrun = alive.filter(({ must, found }) => must && found === null);
     const open = alive.filter(({ found }) => found === undefined).length;
     if (open) {
       const error = new BusyError(`${open} of ${mutants.length} mutants have no answer`);
-      console.error(error.message);
-      process.exitCode ??= exitOf(error);
+      console.log(error.message);
+      if (!unrun.length) process.exitCode = exitOf(error);
     }
+    const total = Object.values(table).reduce(
+      (sum, n) => ({
+        all: sum.all + n.all,
+        compiler: sum.compiler + n.compiler,
+        noticed: sum.noticed + n.noticed,
+        survived: sum.survived + n.survived,
+      }),
+      { all: 0, compiler: 0, noticed: 0, survived: 0 },
+    );
     if (o.json) writeFileSync(o.json, JSON.stringify({ table, survived: list }, null, 1));
+    finish(
+      unrun.map(({ of, line, column, what }) => `no test runs this: ${of}:${line}:${column} ${what}`),
+      { ...total, open },
+    );
   } catch (error) {
-    console.error(error.message);
-    process.exitCode = exitOf(error);
+    finish([error.message]);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

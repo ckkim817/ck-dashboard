@@ -1,6 +1,7 @@
 // The static layer of the gate. Node 26, no packages. Run it in web/.
 //   node scripts/static.mjs        settings, files, text, the four tools and the rule samples (Tier 0)
 //   node scripts/static.mjs loo    removes every rule, option and setting once: somebody has to notice (Tier 2, when the rules change)
+//   node scripts/static.mjs base --base <commit>    the samples of that commit with the settings of now (Tier 2)
 import { isUtf8 } from 'node:buffer';
 import { spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
@@ -19,6 +20,8 @@ import {
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { isDeepStrictEqual } from 'node:util';
+import { base } from './base.mjs';
+import { exitOf } from './busy.mjs';
 
 const ROOTS = ['src', 'check', 'scripts', 'e2e'];
 const LINT = ['lint', '--flavor=eslint', '--no-script', '--no-ignore', '-f', 'json'];
@@ -330,14 +333,14 @@ const sampleHome = async (web, config) => {
 /** What TypeScript's own library says too loosely, written again: for every project, for those with a DOM, and for ui/. */
 const LIBRARY = ['rules/library.d.ts', 'rules/library-dom.d.ts', 'rules/library-ui.d.ts'];
 /** Puts the samples in. A file that is already right is left alone, so that two gates can run at once. */
-const fill = (web, home, bunfig) => {
+const fill = (web, home, bunfig, from = web) => {
   const to = path.join(home, 'web');
   const point = (_, hexadecimal) => String.fromCodePoint(Number.parseInt(hexadecimal, 16));
   const want = new Map([['bunfig.toml', bunfig]]);
   for (const file of ['package.json', 'bun.lock', 'tsconfig.base.json', 'rules/no-suppressions.json', ...LIBRARY])
     want.set(file, read(web, file));
-  for (const { file, entry } of walk(path.join(web, 'rules/samples')))
-    if (entry.isFile()) want.set(file, read(web, `rules/samples/${file}`).replaceAll(/%([0-9A-F]{4})%/g, point));
+  for (const { file, entry } of walk(path.join(from, 'rules/samples')))
+    if (entry.isFile()) want.set(file, read(from, `rules/samples/${file}`).replaceAll(/%([0-9A-F]{4})%/g, point));
   for (const { file, entry } of walk(to)) if (entry.isFile() && !want.has(file)) rmSync(path.join(to, file));
   for (const [file, text] of want) {
     if (existsSync(path.join(to, file)) && read(to, file) === text) continue;
@@ -612,11 +615,55 @@ const loo = async (web, workers = 6) => {
   };
 };
 
+/**
+ * The samples of another commit with the settings of now. Whoever takes away a rule together with its samples is noticed only here.
+ * What is no longer reported has to stand in the samples of now, in the same folder and without that rule: then somebody has said that it is good code.
+ */
+const oldSamples = async (web, commit) => {
+  const old = base(commit);
+  const short = commit.slice(0, 7);
+  if (old === null) return { out: [], note: `${short} has no web/, so it has no samples` };
+  const from = path.join(old, 'web');
+  // Not in .cache/, where Tier 0 may use its own copy at the same moment.
+  const temp = mkdtempSync(path.join(tmpdir(), 'ck-samples-'));
+  let said;
+  try {
+    const toml = read(web, 'bunfig.toml');
+    said = await lint(fill(web, await install(web, await parseToml(toml), temp), toml, from));
+  } finally {
+    rmSync(temp, { recursive: true, force: true });
+  }
+  if (said.error) return { out: [`rules/samples of ${short}: ${said.error}`], note: 'stopped' };
+  const codeOf = (line) => line.replace(/\s*(\{\/\*|\/\/) expect: .*$/, '').trim();
+  const now = new Map();
+  for (const { file, entry } of walk(path.join(web, 'rules/samples')))
+    if (entry.isFile())
+      for (const line of read(web, `rules/samples/${file}`).split('\n')) {
+        const key = `${path.dirname(file)} ${codeOf(line)}`;
+        now.set(key, [...(now.get(key) ?? []), (/expect: (.+?)(?: \*\/\})?$/.exec(line)?.[1] ?? '').split(', ')]);
+      }
+  const must = marks(from);
+  const gone = minus(must, reports(said.list)).filter((mark) => {
+    const [, file, line, rule] = /^(.*):(\d+) (.*)$/.exec(mark);
+    const code = codeOf(read(from, `rules/samples/${file}`).split('\n')[line - 1]);
+    return !(now.get(`${path.dirname(file)} ${code}`) ?? []).some((rules) => !rules.includes(rule));
+  });
+  return {
+    out: gone.map((mark) => `rules/samples/${mark} was reported in ${short}, and nobody notices it now`),
+    note: `${must.length} reports of ${short} are still there`,
+  };
+};
+
 if (import.meta.main) {
   const began = performance.now();
-  const part = process.argv[2] === 'loo' ? loo : check;
-  const { out, note } = await part(process.cwd()).catch((error) => ({ out: [error.message], note: 'stopped' }));
+  const [, , name, , commit] = process.argv;
+  const part = { loo, base: (web) => oldSamples(web, commit) }[name] ?? check;
+  let failure = null;
+  const { out, note } = await part(process.cwd()).catch((error) => {
+    failure = error;
+    return { out: [error.message], note: 'stopped' };
+  });
   if (out.length > 0) console.log(out.join('\n'));
   console.log(`${out.length === 0 ? 'ok' : `FAIL ${out.length}`}: ${note}, ${((performance.now() - began) / 1000).toFixed(2)} s`);
-  process.exitCode = out.length === 0 ? 0 : 1;
+  process.exitCode = failure ? exitOf(failure) : out.length === 0 ? 0 : 1;
 }

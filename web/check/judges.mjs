@@ -89,7 +89,14 @@ export async function judges({ harness, plants }) {
     },
     async contract(api) {
       const { contract, simulation } = await import('./contract.mjs');
-      return (await contract(api, await server()))[0] ?? (await simulation(api, await server())).wrong[0] ?? null;
+      const first = (await contract(api, await server()))[0] ?? (await simulation(api, await server())).wrong[0];
+      if (first) return first;
+      const { REAL, simulate } = await import('./simulate.mjs');
+      for (let seed = 1; seed <= 120; seed += 1) {
+        const { broken: rule } = await simulate({ ...REAL, createTransport: api.createTransport }, seed);
+        if (rule !== null) return rule;
+      }
+      return null;
     },
   };
   return async (name, file) => {

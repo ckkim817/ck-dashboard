@@ -9,8 +9,8 @@ export const LIMIT = { lines: 30, width: 220 };
 /** Our own scripts print `ok ...` or `FAIL ...` at the end. Without that line nobody knows whether they have done their work, whatever the exit code says. */
 const VERDICT = /^(ok|FAIL)\b/;
 const NO_VERDICT = 'it printed no verdict';
-const needVerdict = (lines) => {
-  if (!lines.some((line) => VERDICT.test(line))) throw new Error(NO_VERDICT);
+const needVerdict = (lines, verdict = VERDICT) => {
+  if (!lines.some((line) => verdict.test(line))) throw new Error(NO_VERDICT);
 };
 
 // ---- readers: the output of a tool as problems, { part, file, line, code, text, name, deep }. Every file is named from the root of the repository ----
@@ -97,20 +97,22 @@ export function readStatic(text, root) {
   return out;
 }
 /** Our own scripts print one line per problem and the verdict last. How many more problems lockfile.mjs has is no problem of its own. */
-export const readLines = (part) => (text) => {
-  const lines = text
-    .trimEnd()
-    .split('\n')
-    .filter((line) => line.trim() !== '' && !/^(found .*| {2}\.\.\. and \d+ more like the last one)$/.test(line));
-  needVerdict(lines);
-  const end = lines.findLastIndex((line) => VERDICT.test(line));
-  if (lines[end].startsWith('ok')) return [];
-  const said = end === 0 ? [lines[0].replace(/^FAIL\S*:? /, '')] : lines.slice(0, end);
-  return said.map((line) => {
-    const [, file, at, what] = /^((?:[\w@.-]+\/)+[\w@.-]+\.\w+|web\/node_modules)(?::(\d+))?(?::\d+)? {1,2}(.*)$/.exec(line) ?? [];
-    return { part, file: file ?? null, line: Number(at ?? 0), code: 'failed', text: what ?? line.trim() };
-  });
-};
+export const readLines =
+  (part, news = null) =>
+  (text) => {
+    const lines = text
+      .trimEnd()
+      .split('\n')
+      .filter((line) => line.trim() !== '' && !/^(found .*| {2}\.\.\. and \d+ more like the last one)$/.test(line) && !news?.test(line));
+    needVerdict(lines);
+    const end = lines.findLastIndex((line) => VERDICT.test(line));
+    if (lines[end].startsWith('ok')) return [];
+    const said = end === 0 ? [lines[0].replace(/^FAIL\S*:? /, '')] : lines.slice(0, end);
+    return said.map((line) => {
+      const [, file, at, what] = /^((?:[\w@.-]+\/)+[\w@.-]+\.\w+|web\/node_modules)(?::(\d+))?(?::\d+)? {1,2}(.*)$/.exec(line) ?? [];
+      return { part, file: file ?? null, line: Number(at ?? 0), code: 'failed', text: what ?? line.trim() };
+    });
+  };
 /** An error of a test: its message, the innermost cause, and the first place in it that is a file of ours. */
 export function readError(part, name, error, root) {
   let inner = error;
@@ -147,6 +149,7 @@ export const readTests = (part) => (text, root) => {
 
 /** skip.mjs prints one line per part of its own, and with --verbose the whole output of a failed one below, two spaces to the right. */
 export function readSkipped(text, root) {
+  needVerdict(text.split('\n'));
   const out = [];
   let part = null;
   for (const line of text.split('\n')) {
@@ -162,24 +165,33 @@ export function readSkipped(text, root) {
   // The line of the part says the same as its tests, only shorter.
   return out.filter((one) => one.name !== undefined || !out.some((other) => other.part === one.part && other.name !== undefined));
 }
-/** `skills-ctl check` names files from the folder that it looks through. */
-export const readSkills = (folder) => (text) =>
-  [...text.matchAll(/^(\S+?):(\d+): (.*)$/gm)].map(([, file, line, what]) => ({
+/** `skills-ctl check` names files from the folder that it looks through, and it ends with `ok ...` or `skills-ctl: 2 problems in ...`. */
+export const readSkills = (folder) => (text) => {
+  needVerdict(text.split('\n'), /^(ok |skills-ctl: \d+ problems?\b)/);
+  return [...text.matchAll(/^(\S+?):(\d+): (.*)$/gm)].map(([, file, line, what]) => ({
     part: 'skills',
     file: `${folder}/${file}`,
     line: Number(line),
     code: 'skill',
     text: what,
   }));
-/** check/mutate.mjs: a change that no test runs is a failure. The survivors are a list for people. */
-export const readMutants = (text) =>
-  [...text.matchAll(/^(no test runs this): (\S+?):(\d+):\d+ (.*)$/gm)].map(([, why, file, line, what]) => ({
-    part: 'mutants',
-    file: `web/src/${file}`,
-    line: Number(line),
-    code: 'unrun',
-    text: `${why}: ${what}`,
-  }));
+};
+/** check/mutate.mjs prints every reason as one line with `WRONG`. A name of a file may have blanks in it. The survivors are a list for people. */
+export const readMutants = (text) => {
+  needVerdict(text.split('\n'));
+  return [...text.matchAll(/^WRONG (.*)$/gm)].map(([, said]) => {
+    const [, why, unrun, line, what, nobody] =
+      /^(no test runs this): (.+?):(\d+):\d+ (.*)$|^nobody checks (.+): write it into /.exec(said) ?? [];
+    const file = unrun ?? nobody;
+    return {
+      part: 'mutants',
+      file: file ? `web/src/${file}` : null,
+      line: Number(line ?? 0),
+      code: unrun ? 'unrun' : 'failed',
+      text: unrun ? `${why}: ${what}` : said,
+    };
+  });
+};
 
 // ---- a tool that did not do its work ----
 const reasonIn = (text) => {
@@ -207,7 +219,8 @@ export function judge(part, { code, text, why = null }, read, root) {
   if (code !== 0 && found.length === 0) odd ??= `exit ${code}, and its output names no problem`;
   if (code === 0 && found.length > 0) odd ??= `exit 0, but its output names ${found.length} ${found.length === 1 ? 'problem' : 'problems'}`;
   if (code !== 0 && code !== 1) odd ??= `exit ${code}, so it did not finish`;
-  return odd === null ? found : [...found, broken(part, odd, text)];
+  // Without the path of this checkout, before the line is cut: half of a path is found by nobody.
+  return odd === null ? found : [...found, broken(part, strip(odd, root), strip(text, root))];
 }
 
 // ---- causes ----
@@ -333,6 +346,11 @@ const logOf = (title, list, raw) => {
   return full.join('\n');
 };
 
+/** Parts that shared one slot have one reason, and it has to fit into the line too. */
+const partly = (part) => {
+  const names = part.split(',');
+  return names.length <= 4 ? names.join(', ') : `${names.slice(0, 3).join(', ')} and ${names.length - 3} more`;
+};
 /**
  * `raw` holds the whole output of the parts that failed, `notRun` the parts that had to wait for a failed one, and `missing` those without a result:
  * [{ part, text }]. `again` makes the command for a list of parts. Returns the exit code too: a failure counts more than a missing result.
@@ -340,10 +358,10 @@ const logOf = (title, list, raw) => {
 export function report({ tier, only = null, problems, changed, raw = {}, notRun = [], missing = [], again, log, took = '' }) {
   const isPart = only === null ? '' : ` (only ${only.join(', ')})`;
   const list = causes(problems, changed);
-  const lost = missing.map(({ part, text }) => cut(`${part}: NO RESULT, neither passed nor failed. ${text}`));
+  const lost = missing.map(({ part, text }) => cut(`${partly(part)}: NO RESULT, neither passed nor failed. ${text}`));
   if (list.length === 0 && missing.length > 0) {
     const names = missing.map(({ part }) => part);
-    const last = `NO RESULT gate ${tier}${isPart}: ${names.join(', ')}. Everything else has passed. Run only that again when less is running`;
+    const last = `NO RESULT gate ${tier}${isPart}: ${names.map(partly).join(', ')}. Everything else has passed. Run only that again when less is running`;
     const rest = notRun.length > 0 ? [cut(`not run because of this: ${notRun.join(', ')}`)] : [];
     return { code: 75, text: [...lost, ...rest, `again: ${again([...names, ...notRun])}`, last].join('\n'), full: '' };
   }

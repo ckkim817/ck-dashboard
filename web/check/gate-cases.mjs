@@ -10,12 +10,14 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { pathToFileURL } from 'node:url';
 import { isDeepStrictEqual, parseArgs } from 'node:util';
 import { POOLS } from '../../harness/lib/slot-lock.mjs';
-import { gate } from '../scripts/gate.mjs';
-import { readError, readLines, readStatic, readTests, report } from '../scripts/report.mjs';
+import { gate, PARTS } from '../scripts/gate.mjs';
+import { readError, readLines, readMutants, readSkills, readSkipped, readStatic, readTests, report } from '../scripts/report.mjs';
 import { settings } from '../scripts/static.mjs';
-import { edit, env, makeLab, run, WEB, write } from './lab.mjs';
+import { commit, edit, env, git, makeLab, run, WEB, write } from './lab.mjs';
 import { BUGS, corpus } from './type-bugs.mjs';
 
+// Inside of a slot a gate gives its parts no process group of their own. Here every gate is one that a person starts, also when gate 2 runs this file in a slot.
+delete process.env.CK_SLOT;
 const { only = '', show } = parseArgs({ options: { only: { type: 'string' }, show: { type: 'boolean' } } }).values;
 const source = (file) => readFileSync(path.join(WEB, '..', file), 'utf8');
 /** `<file>:<line>` of this text, as the gate has to write it. */
@@ -266,11 +268,40 @@ for (const args of [
   ['0', '--onyl', 'static'],
   ['0', 'rules'],
   ['1', '--wait', 'x'],
+  ['merge', 'HEAD', 'main'],
+  ['merged', 'HEAD'],
 ])
   command(args);
-for (const flag of ['--full', '--base']) command(['0', flag], new RegExp(`^FAIL: Unknown option '${flag}'`));
-for (const tier of ['2', 'mutants', 'merge'])
-  command([tier], new RegExp(`^FAIL: gate ${tier} is not built yet, so nothing was checked\\.`));
+// Whoever gives an option that a gate does not know expects something that it does not do.
+for (const [args, name] of [
+  [['1', '--full'], 'full'],
+  [['0', '--base', 'HEAD'], 'base'],
+  [['1', '--base', 'HEAD'], 'base'],
+  [['mutants', '--full'], 'full'],
+  [['2', '--ci'], 'ci'],
+  [['mutants', '--ci'], 'ci'],
+  [['merge', '--ci'], 'ci'],
+  [['merge', '--only', 'harness'], 'only'],
+  [['merge', '--full'], 'full'],
+  [['merge', '--verbose'], 'verbose'],
+  [['2', '--swapped'], 'swapped'],
+  [['2', '--json'], 'json'],
+])
+  command(args, new RegExp(`^FAIL: gate ${args[0]} takes no --${name}\\. Use: `));
+command(['2', '--base', 'nothing'], /^FAIL: no commit is called 'nothing'\. /);
+answer('the help names every gate and option, and nothing that only our own scripts use', async () => {
+  const { text } = await run(WEB, 'node', ['scripts/gate.mjs']);
+  const isWhole = ['<0|1|2|corpus|rules|mutants>', 'merge [<commit>]', '--only', '--verbose', '--wait', '--full', '--base', '--ci'].every(
+    (one) => text.includes(one),
+  );
+  return isWhole && !/merged|--swapped|--json/.test(text) ? null : text;
+});
+answer('gate 2 in a repository without origin/main', async () => {
+  const at = lab.clone('no-main');
+  git(at, 'update-ref', '-d', 'refs/remotes/origin/main');
+  const { code, text } = await run(at, 'node', ['web/scripts/gate.mjs', '2'], { more: SLOTS });
+  return code === 2 && /^FAIL: origin\/main is not there, /.test(text) && !text.includes('\n') ? null : `${code} ${text}`;
+});
 answer('the newest log stays, although the clock has begun a new day', async () => {
   const logs = path.join(lab.root, 'midnight');
   for (let i = 10; i < 30; i += 1) write(logs, `20261226T2359${i}-0-7.log`, 'yesterday');
@@ -318,8 +349,103 @@ answer('the place of an error behind a link', () => {
   const { file, line } = readError('tests', 'demo', error, link);
   return file === 'web/check/a.test.ts' && line === 7 ? null : `${file}:${line}`;
 });
+// ---- what a gate says about a part that has passed, and what is no cause ----
+const saying = (...lines) => `console.log(${JSON.stringify(lines.join('\n'))});`;
+const { client, page } = PARTS;
+const LEFT_OUT = [
+  'walk: same input passed at 2026-01-20T08:00:00.000Z (8123 ms then, 4 ms to look)',
+  'unrun: no line of core, state or transport has changed',
+  'seeds: seed 4711 fails in the base too: demo rule at 900 ms',
+  '  ok 812 tests, 1 only at the second try: a slow one',
+];
+answer('what was left out is said although the gate has passed', async () => {
+  const silent = ['types: passed in 9 ms. ok 6', 'seeds: passed in 9 ms. Nothing here is new', '  found one: demo', 'ok, 30 ms'];
+  const { code, text } = await gateOf({ client: { does: saying(...LEFT_OUT, ...silent), read: client.read, tells: client.tells } });
+  const lines = text.split('\n');
+  return code === 0 && isDeepStrictEqual(lines.slice(0, -1), LEFT_OUT) && lines.at(-1).startsWith('ok gate 0: ') ? null : `${code} ${text}`;
+});
+answer('no more than 20 of these lines, and how many more there are', async () => {
+  const many = Array.from({ length: 23 }, (_, i) => `seeds: seed ${200 + i} fails in the base too: demo rule at 900 ms`);
+  const { code, text } = await gateOf({ client: { does: saying(...many, 'ok, 3 ms'), read: client.read, tells: client.tells } });
+  const lines = text.split('\n');
+  return code === 0 && lines.length === 22 && lines[20] === '... and 3 more' ? null : `${code} ${text}`;
+});
+answer('the whole list of `mutants` is said', async () => {
+  const list = Array.from({ length: 50 }, (_, i) => `survived core/ids.ts:${i + 1}:1 demo`);
+  const last = 'ok 50 mutants: compiler 0, noticed 0, survived 50, not reached 0';
+  const { code, text } = await gateOf({ mutants: { does: saying(...list, last), read: PARTS.mutants.read, tells: PARTS.mutants.tells } });
+  return code === 0 && isDeepStrictEqual(text.split('\n').slice(0, -1), [...list, last]) ? null : `${code} ${text}`;
+});
+const CHANGED = [
+  'changed web/.cache/looks/{base,head}/board.aria.txt: - - text: one | + - text: two',
+  'changed web/.cache/looks/{base,head}/board.png',
+];
+answer('a picture that has changed is said, and it is no cause', async () => {
+  const part = { read: page.read, tells: page.tells };
+  const fine = await gateOf({
+    page: { does: saying(...CHANGED, 'same the commit 1234567 has no web/', 'ok 8 files: flows 1.0'), ...part },
+  });
+  const isShown =
+    fine.code === 0 && isDeepStrictEqual(fine.text.split('\n').slice(0, 2), CHANGED) && fine.text.includes('\nsame the commit');
+  if (!isShown) return `${fine.code} ${fine.text}`;
+  const logs = path.join(lab.root, 'page-logs');
+  const does = `${saying(...CHANGED, 'web/e2e/flows.mjs  WRONG demo: seen', 'FAIL 8 files: flows 1.0')} process.exitCode = 1;`;
+  const { code, text } = await gateOf({ page: { does, ...part } }, { logs });
+  const log = readFileSync(path.join(logs, readdirSync(logs)[0]), 'utf8');
+  const isRight = code === 1 && /^1\. web\/e2e\/flows\.mjs {2}failed: WRONG demo: seen$/m.test(text) && /: 1 cause\./.test(text);
+  return isRight && !text.includes('changed web/') && CHANGED.every((line) => log.includes(line)) ? null : `${code} ${text}\n${log}`;
+});
+answer('the reason of exit 75 is the line that says so, and no planted bug with `load` in its name', async () => {
+  const why = 'walk: NO RESULT in 9 ms: only 3 of 4 walks (no result, load 9.1 on 10 cores)';
+  const does = `${saying(why, '  only 3 of 4 walks', '  found a page that loads forever: demo', 'NO RESULT, 9 ms')} process.exitCode = 75;`;
+  const { code, text } = await gateOf({ client: { does, read: client.read } });
+  return code === 75 && text.startsWith(`client: NO RESULT, neither passed nor failed. ${why}\n`) ? null : `${code} ${text}`;
+});
+answer('many parts in one slot have a short name and a whole reason, and all of them run again', () => {
+  const all = Object.keys(PARTS).slice(0, 13);
+  const text = `no cpu slot within 600 s; loadavg 31.22 28.10 22.71 on 10 cores`;
+  const again = (list) => `gate 2 --only ${list.join(',')}`;
+  const short = report({ tier: '2', problems: [], changed: new Map(), missing: [{ part: all.join(','), text }], again, log: '' }).text;
+  const [first, second, last] = short.split('\n');
+  return first.endsWith(text) && / and 10 more: NO RESULT, /.test(first) && second === `again: ${again(all)}` && last.length < 220
+    ? null
+    : short;
+});
+/** Every reason of check/mutate.mjs. Without a place the whole reason has to be there. */
+const REASONS = (file) => [
+  [`nobody checks ${file}: write it into check/judges.mjs`, `web/src/${file}`],
+  ['the unchanged copy does not compile: src/core/ids.ts(3,1): error TS2322: demo'],
+  [`the check contract does not accept the unchanged ${file}: demo reason`],
+  ['the planted type error was not reported'],
+  ['a message without a mutant: error TS5083: demo'],
+  [`no test runs this: ${file}:3:14 "return m * 2;" -> ""`, `web/src/${file}:3`],
+  [`--lines ${file}:9-9: no such lines. It has to be <file below src/>:<first>-<last>`],
+];
+for (const file of ['core/ids.ts', 'core/a-b.ts', 'core/a b.ts'])
+  answer(`every reason why mutants fails, with ${file}`, async () => {
+    const wrong = [];
+    for (const [reason, place = 'mutants'] of REASONS(file)) {
+      const last = 'FAIL 0 mutants: compiler 0, noticed 0, survived 0, not reached 0';
+      const does = `${saying(`survived ${file}:1:1 demo`, `WRONG ${reason}`, last)} process.exitCode = 1;`;
+      const { code, text } = await gateOf({ mutants: { does, read: readMutants } });
+      const [first] = text.split('\n');
+      const isWhole = reason.startsWith('no test') ? first.endsWith('no test runs this: "return m * 2;" -> ""') : first.endsWith(reason);
+      const isRight = code === 1 && first.startsWith(`1. ${place}  `) && isWhole && /: 1 cause\./.test(text);
+      if (!isRight) wrong.push(`${code} ${text}`);
+    }
+    return wrong.length === 0 ? null : wrong.join('\n');
+  });
+answer('a file with a blank in its name is one of the changed files', async (at) => {
+  write(at, 'web/src/core/a b.ts', 'export const one = 1;\n');
+  commit(at);
+  edit(at, 'web/src/core/a b.ts', (text) => `${text}const two: number = 'x';\n`);
+  const { code, text } = await run(at, 'node', ['web/scripts/gate.mjs', '0', '--only', 'static']);
+  git(at, 'reset', '-q', '--hard', 'origin/main');
+  return code === 1 && /web\/src\/core\/a b\.ts:2 /.test(text) ? null : `${code} ${text}`;
+});
+
 // A script that ends without its last line has not said that it has done its work, and one that says `ok` and fails has not either.
-for (const [reader, read, bad] of [
+for (const [reader, read, bad, good = 'ok: 1 file'] of [
   ['readLines', readLines('demo'), 'web/a.ts:3  bad\\nFAIL 1 wrong'],
   ['readStatic', readStatic, 'src/a.ts:3 bad\\nFAIL 1: 1 file'],
   [
@@ -327,12 +453,15 @@ for (const [reader, read, bad] of [
     readTests('demo'),
     String.raw`{\"test\":\"web/a.ts:3 bad\",\"error\":{\"message\":\"bad\",\"stack\":\"\"}}\nFAIL 1 of 1 tests`,
   ],
+  ['readSkipped', readSkipped, 'walk: FAILED in 9 ms: web/a.ts:3 is bad\\nFAIL, 9 ms'],
+  ['readMutants', readMutants, 'WRONG no test runs this: core/a.ts:3:1 bad\\nFAIL 1 mutants: compiler 0'],
+  ['readSkills', readSkills('harness/skills'), 'skills-ctl: 1 problem in skills [skills_invalid]\\ndemo/a.ts:3: bad [demo]', 'ok 1 skill'],
 ])
   for (const [name, does, wanted] of [
     ['no verdict and exit 0', '', /demo\s+broken: exit 0, but it printed no verdict/],
     ['half of the work and exit 0', 'console.log("working")', /demo\s+broken: exit 0, but it printed no verdict/],
     ['no verdict and exit 1', 'process.exitCode = 1', /demo\s+broken: exit 1, but it printed no verdict/],
-    ['`ok` and exit 1', 'console.log("ok: 1 file"); process.exitCode = 1', /demo\s+broken: exit 1, and its output names no problem/],
+    ['`ok` and exit 1', `console.log("${good}"); process.exitCode = 1`, /demo\s+broken: exit 1, and its output names no problem/],
     ['`FAIL` and exit 0', `console.log("${bad}")`, /a\.ts:3 .*\bbad/],
   ])
     answer(`${reader}: ${name}`, async () => {
@@ -442,6 +571,175 @@ answer('SIGKILL in the middle of a part with a slot: nothing of the part is left
   return hasBegun && seconds < 2 && left.length === 0
     ? null
     : `begun: ${hasBegun}, ${seconds.toFixed(1)} s, left: ${left.join('\n') || 'nothing'}`;
+});
+
+answer('`again:` repeats the same command, with its options', async (at) => {
+  add(POLL, 'const planted: number = 1;\n')(at);
+  const words = ['--full', '--base', 'HEAD', '--wait', '30'];
+  const first = await run(at, 'node', ['web/scripts/gate.mjs', '2', '--only', 'static', ...words], { more: SLOTS });
+  const [, again] = /^again: node (.*)$/m.exec(first.text) ?? [];
+  if (first.code !== 1 || again !== `web/scripts/gate.mjs 2 --only static ${words.join(' ')}`) return `${first.code} ${first.text}`;
+  const second = await run(at, 'node', again.split(' '), { more: SLOTS });
+  const causesOf = ({ text }) => text.split('\n').filter((line) => /^\d+\. |^FAIL/.test(line));
+  if (second.code !== 1 || !isDeepStrictEqual(causesOf(first), causesOf(second))) return `again: ${second.code} ${second.text}`;
+  edit(at, 'web/scripts/gate.mjs', (text) => text.replace(/(?<=^const LIMIT = ).*(?=;$)/m, '{ 0: 0.001, 1: 0.001 }'));
+  const open = await run(at, 'node', ['web/scripts/gate.mjs', '2', '--only', 'worlds-1', ...words], { more: SLOTS });
+  return open.code === 75 && open.text.includes(`\nagain: node web/scripts/gate.mjs 2 --only worlds-1 ${words.join(' ')}\n`)
+    ? null
+    : `${open.code} ${open.text}`;
+});
+
+// ---- which parts gate 2 has. It names them when it gets a wrong one, and runs nothing then ----
+const partsAt = async (at, ...words) => {
+  const { code, text } = await run(at, 'node', ['web/scripts/gate.mjs', '2', ...words, '--only', '?']);
+  if (code !== 2) throw new Error(`${code} ${text}`);
+  return /Its parts: (.*)$/.exec(text)[1].split(', ');
+};
+const ALWAYS = Object.keys(PARTS).filter((name) => PARTS[name].tier <= 2 && !PARTS[name].isNeeded);
+const isSame = (one, other) => isDeepStrictEqual(one.toSorted(), other.toSorted());
+/** [file, the parts that only run because of it] */
+const WATCHED = {
+  'web/src/core/ids.ts': [],
+  'web/check/new.test.ts': [],
+  'harness/lib/dag.mjs': [],
+  'web/bunfig.toml': ['settings'],
+  'web/knip.json': ['settings'],
+  'web/package.json': ['settings'],
+  'web/tsconfig.ui.json': ['settings'],
+  'web/tsconfig.new.json': ['settings'],
+  'web/rules/samples/new.ts': ['settings'],
+  'web/scripts/static.mjs': ['settings', 'base-cases'],
+  'web/scripts/gate.mjs': ['gate-cases', 'merge-cases', 'stop-cases'],
+  'web/scripts/report.mjs': ['gate-cases'],
+  'web/scripts/merge.mjs': ['merge-cases', 'stop-cases'],
+  'web/scripts/skip.mjs': ['skip-cases'],
+  'web/scripts/unrun.mjs': ['skip-cases'],
+  'web/scripts/base.mjs': ['base-cases'],
+  'web/e2e/looks.mjs': ['base-cases'],
+  'web/e2e/run.mjs': ['gate-cases'],
+  'web/scripts/lockfile.mjs': ['lockfile-cases', 'stop-cases'],
+  'web/scripts/build.mjs': ['build-cases'],
+  'web/check/explore.ts': ['explorer-cases'],
+  'web/scripts/slot.mjs': ['slot-cases', 'stop-cases'],
+  'web/scripts/part.mjs': ['slot-cases', 'stop-cases'],
+  'web/scripts/shell.mjs': ['slot-cases', 'probe-cases'],
+  'web/e2e/probes.mjs': ['probe-cases'],
+  'web/e2e/probe-pages.mjs': ['probe-cases'],
+  'web/bun.lock': ['probe-cases'],
+  'web/check/lab.mjs': Object.keys(PARTS).filter((name) => name.endsWith('-cases')),
+  ...Object.fromEntries(
+    ['merge', 'gate', 'stop', 'skip', 'lockfile', 'base', 'build', 'explorer', 'slot'].map((name) => [
+      `web/check/${name}-cases.mjs`,
+      [`${name}-cases`],
+    ]),
+  ),
+  'web/e2e/probe-cases.mjs': ['probe-cases'],
+  // The built page is committed as soon as one of its files is there.
+  'harness/dashboard/public/app.js': ['committed'],
+  'harness/dashboard/public/third-party-notices.txt': ['committed'],
+};
+answer('gate 2 has the tests of what this branch changes', async (at) => {
+  const wrong = [];
+  const none = await partsAt(at);
+  if (!isSame(none, ALWAYS)) wrong.push(`nothing has changed: ${none.join(', ')}`);
+  for (const [file, wanted] of Object.entries(WATCHED)) {
+    const real = path.join(at, file);
+    const before = existsSync(real) ? readFileSync(real) : null;
+    write(at, file, `${before ?? ''}\n`);
+    const found = await partsAt(at);
+    if (before === null) rmSync(real);
+    else writeFileSync(real, before);
+    if (!isSame(found, [...ALWAYS, ...wanted])) wrong.push(`${file}: ${found.filter((name) => !ALWAYS.includes(name)).join(', ')}`);
+  }
+  return wrong.length === 0 ? null : wrong.join('\n');
+});
+answer('a change that is committed counts as well, against the commit that --base names', async (at) => {
+  edit(at, 'web/scripts/build.mjs', (text) => `${text}\n`);
+  commit(at);
+  const [branch, none] = [await partsAt(at), await partsAt(at, '--base', 'HEAD')];
+  git(at, 'reset', '-q', '--hard', 'origin/main');
+  return isSame(branch, [...ALWAYS, 'build-cases']) && isSame(none, ALWAYS) ? null : `${branch.join(', ')}\n${none.join(', ')}`;
+});
+answer('when git cannot say what has changed, everything runs', () => {
+  const left = Object.entries(PARTS).filter(
+    ([name, { isNeeded }]) => /-cases$|^settings$/.test(name) && !isNeeded({ base: 'f'.repeat(40) }),
+  );
+  return left.length === 0 ? null : left.map(([name]) => name).join(', ');
+});
+
+// ---- e2e/run.mjs with tests that only say when they begin and end ----
+const madeUp = (home, { slow = {}, more = {} } = {}) => {
+  for (const file of ['e2e/run.mjs', 'scripts/tied.mjs', 'scripts/busy.mjs']) write(home, file, source(`web/${file}`));
+  const does = (name, wait) => `import { appendFileSync } from 'node:fs';
+const test = async (body) => body();
+const say = (what) => appendFileSync(${JSON.stringify(path.join(home, 'times'))}, \`${name} \${what} \${process.argv.length}\\n\`);
+say('begins');
+await test(() => new Promise((resolve) => setTimeout(resolve, ${wait})));
+say('ends');
+console.log('ok 1 checks, 0 wrong');
+`;
+  const names = ['access', 'faults', 'flows', 'libraries', 'looks', 'probe-cases', 'remount', 'shell-cases', 'speed'];
+  for (const name of names) write(home, `e2e/${name}.mjs`, more[name] ?? does(name, slow[name] ?? 20));
+  for (const [name, text] of Object.entries(more)) if (!names.includes(name)) write(home, `e2e/${name}.mjs`, text);
+  return () => readFileSync(path.join(home, 'times'), 'utf8').trim().split('\n');
+};
+const runAt = (home, ...words) => run(home, 'node', ['e2e/run.mjs', ...words]);
+answer('e2e/run.mjs: every test once, two at a time, and `libraries` after `access`', async () => {
+  const home = path.join(lab.root, 'e2e-order');
+  const timesOf = madeUp(home, { slow: { access: 900, faults: 100 } });
+  const { code, text } = await runAt(home, '--base', 'demo');
+  const times = timesOf();
+  const begun = times.filter((line) => line.includes(' begins ')).map((line) => line.replace(' begins', ''));
+  // The number says how many arguments a test got: only the second `looks` gets --base.
+  const wanted = ['access 2', 'faults 2', 'flows 2', 'libraries 2', 'looks 2', 'looks 4', 'remount 2', 'shell-cases 2'];
+  let [open, most] = [0, 0];
+  for (const line of times) most = Math.max(most, (open += line.includes(' begins ') ? 1 : -1));
+  const isAfter = times.indexOf('libraries begins 2') > times.indexOf('access ends 2');
+  return code === 0 && isSame(begun, wanted) && most === 2 && isAfter && /^ok 8 files: /.test(LAST(text))
+    ? null
+    : `${code} ${text}\n${times.join('\n')}`;
+});
+answer('e2e/run.mjs: a test that nobody has written into it', async () => {
+  const home = path.join(lab.root, 'e2e-lost');
+  madeUp(home, { more: { 'new-one': 'await test(async () => {});\n', helper: '// await test(\nexport const one = 1;\n' } });
+  const { code, text } = await runAt(home);
+  const lost = text.split('\n').filter((line) => line.startsWith('web/e2e/'));
+  return code === 1 && lost.length === 1 && lost[0].startsWith('web/e2e/new-one.mjs  is a test that nobody runs')
+    ? null
+    : `${code} ${text}`;
+});
+answer('e2e/run.mjs: what it says about a test that fails, has no result or has news', async () => {
+  const home = path.join(lab.root, 'e2e-words');
+  const ending = (code, ...lines) => `${saying(...lines)} process.exitCode = ${code};\n`;
+  const looks = ending(0, CHANGED[0], 'other words', 'ok 1 checks, 0 wrong');
+  const busy = ending(75, 'NO RESULT the base is not built (no result, load 9.1 on 10 cores)');
+  madeUp(home, { more: { looks, remount: busy } });
+  const open = await runAt(home);
+  const lines = open.text.split('\n');
+  const isSaid =
+    lines.includes(CHANGED[0]) && lines.some((line) => line.startsWith('web/e2e/remount.mjs  NO RESULT the base is not built'));
+  const isOpen = open.code === 75 && isSaid && lines.length === 3 && LAST(open.text).startsWith('NO RESULT 7 files: ');
+  if (!isOpen) return `${open.code} ${open.text}`;
+  madeUp(home, {
+    more: {
+      looks: ending(1, CHANGED[0], 'other words', 'WRONG demo: seen', 'FAIL 1 checks, 1 wrong'),
+      remount: busy,
+      flows: 'throw new Error("demo");\n',
+    },
+  });
+  const { code, text } = await runAt(home);
+  const isRight = text.split('\n').includes('web/e2e/looks.mjs  WRONG demo: seen') && text.split('\n').includes(CHANGED[0]);
+  return code === 1 && isRight && /^web\/e2e\/flows\.mjs {2}/m.test(text) && !text.includes('other words') ? null : `${code} ${text}`;
+});
+answer('e2e/run.mjs is killed: its tests end too', async () => {
+  const home = path.join(lab.root, 'e2e-killed');
+  madeUp(home, { slow: { faults: 60_000, access: 60_000 } });
+  const child = spawn('node', ['e2e/run.mjs'], { cwd: home, stdio: 'ignore', env });
+  const mine = async () => (await processes(path.join(home, 'e2e/'))).filter((line) => !line.includes('run.mjs'));
+  const hasBegun = await isSoon(async () => (await mine()).length === 2);
+  child.kill('SIGKILL');
+  const isGone = await isSoon(async () => (await mine()).length === 0);
+  return hasBegun && isGone ? null : `begun: ${hasBegun}, left: ${(await mine()).join(', ')}`;
 });
 
 // ---- settings: the name and both values ----
