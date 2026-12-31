@@ -90,7 +90,7 @@ function openFilesMac(paths) {
 }
 
 /** Compares files, not names: a process can have opened the file under another path. */
-function openFilesLinux(paths) {
+export function openFilesLinux(paths, proc = '/proc') {
   const attempt = (action) => {
     try {
       return action();
@@ -98,18 +98,26 @@ function openFilesLinux(paths) {
       return null;
     }
   };
-  const identity = (file) => attempt(() => {
+  const identity = (file) => {
     const { dev, ino } = statSync(file, { bigint: true });
     return `${dev}:${ino}`;
-  });
-  const processes = attempt(() => readdirSync('/proc'))?.filter((name) => /^\d+$/.test(name));
+  };
+  const processes = attempt(() => readdirSync(proc))?.filter((name) => /^\d+$/.test(name));
   if (!processes?.length) return null;
-  const wanted = new Map(paths.map((file) => [identity(file), file]));
+  const wanted = new Map();
+  for (const file of paths) {
+    try {
+      wanted.set(identity(file), file);
+    } catch (error) {
+      // Nobody has a file open that is gone. After any other error nobody can tell.
+      if (!['ENOENT', 'ENOTDIR'].includes(error.code)) return null;
+    }
+  }
   const pids = new Set();
   const files = new Set();
   for (const pid of processes) {
-    for (const descriptor of attempt(() => readdirSync(`/proc/${pid}/fd`)) ?? []) {
-      const file = wanted.get(identity(`/proc/${pid}/fd/${descriptor}`));
+    for (const descriptor of attempt(() => readdirSync(`${proc}/${pid}/fd`)) ?? []) {
+      const file = wanted.get(attempt(() => identity(`${proc}/${pid}/fd/${descriptor}`)));
       if (!file) continue;
       pids.add(Number(pid));
       files.add(file);
@@ -146,12 +154,12 @@ async function save(values, [], { snap, readInput }) {
   if (values.hook) {
     if (['dir', 'label', 'json'].some((name) => values[name] !== undefined)) throw usageError('--hook only goes with --skip-worktrees');
     await snap.save({ dir: await hookFolder(readInput), label: 'turn', skipWorktrees: values['skip-worktrees'] });
-    return { result: null, output: null };
+    return { result: null, lines: null };
   }
   if (values['skip-worktrees']) throw usageError('--skip-worktrees needs --hook');
   const result = await snap.save({ dir: values.dir, label: values.label });
   const warnings = result.skipped.map(({ path: name, reason }) => ({ code: reason, message: `not saved: ${name}` }));
-  return { result, warnings, output: `${result.created ? 'saved' : 'unchanged since'} ${result.id}  ${count(result.files, 'file')} in ${result.root}` };
+  return { result, warnings, lines: [`${result.created ? 'saved' : 'unchanged since'} ${result.id}  ${count(result.files, 'file')} in ${result.root}`] };
 }
 
 const count = (number, noun) => `${number} ${noun}${number === 1 ? '' : 's'}`;
@@ -162,7 +170,7 @@ async function list(values, [], { snap }) {
     entry.id, entry.createdAt, `seen ${entry.seenAt}`, count(entry.files, 'file'),
     entry.sensitive && 'sensitive', entry.skipped && `${entry.skipped} skipped`, entry.label,
   ].filter(Boolean).join('  '));
-  return { result, output: lines.join('\n') || `no snapshots of ${result.root}` };
+  return { result, lines: lines.length ? lines : [`no snapshots of ${result.root}`] };
 }
 
 function describePaths(title, paths) {
@@ -176,12 +184,12 @@ async function restore(values, ids, { snap }) {
   const result = await snap.restore(ids[0], {
     dir: values.dir, dryRun: values['dry-run'], worktreeOnly: values['worktree-only'], ignoreOpenDb: values['ignore-open-db'],
   });
-  const output = [
+  const lines = [
     ...describePaths('written', result.written), ...describePaths('deleted', result.deleted),
     ...describePaths('left alone, not part of the snapshot', result.untouched),
     result.dryRun ? 'Dry run: nothing was changed' : `restored ${result.id}; undo with: snap-ctl restore ${result.before} --worktree-only`,
   ];
-  return { result, output: output.join('\n') };
+  return { result, lines };
 }
 
 async function gc(values, [], { snap }) {
@@ -189,7 +197,7 @@ async function gc(values, [], { snap }) {
   if (!values.purge && values.dir !== undefined) throw usageError('--dir needs --purge');
   const result = await snap.gc({ dryRun: values['dry-run'], purge: values.purge, dir: values.dir });
   const lines = result.stores.map(({ store, expired, kept, removed }) => `${store}  ${expired} expired, ${kept} kept${removed ? ', store removed' : ''}`);
-  return { result, output: [...(lines.length ? lines : ['no snapshots']), ...(result.dryRun ? ['Dry run: nothing was changed'] : [])].join('\n') };
+  return { result, lines: [...(lines.length ? lines : ['no snapshots']), ...(result.dryRun ? ['Dry run: nothing was changed'] : [])] };
 }
 
 const text = { type: 'string' };
@@ -202,7 +210,7 @@ const COMMANDS = {
 };
 
 async function runCommand(argv, ctx) {
-  if (argv.includes('--help') || argv[0] === '-h') return { result: { usage: USAGE }, output: USAGE };
+  if (argv.includes('--help') || argv[0] === '-h') return { result: { usage: USAGE }, lines: USAGE.split('\n') };
   const [name, ...args] = argv;
   if (!Object.hasOwn(COMMANDS, name ?? '')) throw usageError(name ? `unknown command: ${name}` : 'a command is required; see --help');
   const { options, positionals = false, run: command } = COMMANDS[name];
@@ -229,10 +237,10 @@ export async function main(argv, {
   const umask = process.umask(0o077);
   try {
     const snap = createSnap({ env, homedir, cwd, uid: process.getuid(), platform, now, exec, acquire, openFiles, warn });
-    const { result, output, warnings = [] } = await runCommand(argv, { snap, readInput });
+    const { result, lines, warnings = [] } = await runCommand(argv, { snap, readInput });
     for (const { code, message } of warnings) warn(code, message);
     if (json) stdout.write(`${JSON.stringify({ ok: true, result })}\n`);
-    else if (output !== null) stdout.write(`${output.split('\n').map(cleanText).join('\n')}\n`);
+    else if (lines !== null) stdout.write(`${lines.map(cleanText).join('\n')}\n`);
     return 0;
   } catch (error) {
     const code = error instanceof SnapError ? error.code : 'internal';

@@ -136,6 +136,41 @@ function* foldersOf(name) {
   for (let folder = path.posix.dirname(name); folder !== '.'; folder = path.posix.dirname(folder)) yield folder;
 }
 
+/**
+ * lstat of a folder below the root, `null` when it or anything above it is no folder. lstat only looks at a link when it is the
+ * last part of a path: behind a link in the middle there is a folder that is not ours.
+ */
+function folderAt(root, name) {
+  let stat = null;
+  for (const folder of [name, ...foldersOf(name)].reverse()) {
+    stat = look(path.join(root, folder));
+    if (!stat || stat.denied || !stat.isDirectory()) return null;
+  }
+  return stat;
+}
+
+/** Lets us write into the folders of these files. What was opened goes into `opened`, also when this stops half way. */
+function openFolders(root, names, opened) {
+  for (const name of sorted(names.flatMap((file) => [...foldersOf(file)]))) {
+    const stat = folderAt(root, name);
+    if (!stat || (permissions(stat) & 0o700) === 0o700) continue;
+    // EPERM: the folder is not ours. Its group may still let us write.
+    ignoring(['EPERM'], () => {
+      chmodSync(path.join(root, name), (Number(stat.mode) & 0o7777) | 0o700);
+      opened.push([name, stat]);
+    });
+  }
+}
+
+/** Gives the folders their permissions back, the deepest first, and empties the list. git may have put something else in their place. */
+function closeFolders(root, opened) {
+  while (opened.length) {
+    const [name, before] = opened.pop();
+    const stat = folderAt(root, name);
+    if (stat && sameFile(stat, before)) chmodSync(path.join(root, name), Number(before.mode) & 0o7777);
+  }
+}
+
 const quoted = (word) => (/^[\w./-]+$/.test(word) ? word : `'${word.replaceAll("'", "'\\''")}'`);
 
 /** What a person has to do when the repository moved on since the snapshot. Nothing here is run by snap-ctl. */
@@ -738,7 +773,11 @@ export function createSnap({ env, homedir, cwd, uid, platform, now, exec, acquir
   }
 
   function checkDatabases(project, databases) {
-    const paths = databases.flatMap((db) => [...dbFiles(db), `${db}-shm`]).map((name) => path.join(project.root, name)).filter((file) => look(file));
+    const paths = databases.flatMap((db) => [...dbFiles(db), `${db}-shm`]).map((name) => path.join(project.root, name)).filter((file) => {
+      // SQLite opens the file behind a link, and only the link is replaced.
+      const stat = look(file);
+      return stat && (stat.denied || stat.isFile());
+    });
     if (!paths.length) return;
     const open = openFiles(paths);
     if (open && !open.pids.length) return;
@@ -792,7 +831,18 @@ export function createSnap({ env, homedir, cwd, uid, platform, now, exec, acquir
     });
   }
 
-  function applyRestore(project, store, target, current, { write, remove, databases }, covered) {
+  function applyRestore(project, store, target, current, plan, covered) {
+    const opened = [];
+    try {
+      openFolders(project.root, [...plan.write, ...plan.remove], opened);
+      return replaceFiles(project, store, target, current, plan, covered, opened);
+    } finally {
+      // Only after a failure there is something left to close.
+      closeFolders(project.root, opened);
+    }
+  }
+
+  function replaceFiles(project, store, target, current, { write, remove, databases }, covered, opened) {
     const { root } = project;
     const at = (name) => path.join(root, name);
     if (!project.exists) {
@@ -833,9 +883,14 @@ export function createSnap({ env, homedir, cwd, uid, platform, now, exec, acquir
       unlinkSync(at(name));
       deleted.push(name);
     }
-    for (const db of databases) if (dbFiles(db).every((name) => target.files.has(name) || !look(at(name)))) rmSync(at(`${db}-shm`), { force: true });
+    for (const db of databases) {
+      const folder = path.posix.dirname(db);
+      if (folder !== '.' && !folderAt(root, folder)) continue;
+      if (dbFiles(db).every((name) => target.files.has(name) || !look(at(name)))) rmSync(at(`${db}-shm`), { force: true });
+    }
     for (const name of deleted) {
       for (const folder of foldersOf(name)) {
+        if (!folderAt(root, folder)) break;
         try {
           rmdirSync(at(folder));
         } catch {
@@ -843,6 +898,7 @@ export function createSnap({ env, homedir, cwd, uid, platform, now, exec, acquir
         }
       }
     }
+    closeFolders(root, opened);
     const folders = [...wantedFolders(target)];
     for (const [name, mode] of folders.reverse()) setMode(at(name), mode);
 

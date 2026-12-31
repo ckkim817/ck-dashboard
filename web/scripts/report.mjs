@@ -8,7 +8,7 @@ import { fileURLToPath } from 'node:url';
 export const LIMIT = { lines: 30, width: 220 };
 
 /** Our own scripts print `ok ...` or `FAIL ...` at the end. Without that line nobody knows whether they have done their work, whatever the exit code says. */
-const VERDICT = /^(ok|FAIL)\b/;
+const VERDICT = /^(ok|FAIL)(?=[ :,]|$)/;
 const NO_VERDICT = 'it printed no verdict';
 const needVerdict = (lines, verdict = VERDICT) => {
   if (!lines.some((line) => verdict.test(line))) throw new Error(NO_VERDICT);
@@ -24,7 +24,7 @@ const namesOf = (root) => {
   }
 };
 /** The temporary folder of a gate is gone when somebody reads this. It has to go before a line is cut, because nobody finds half of a path. */
-const hide = (text) => text.replaceAll(tmpdir(), '<temp>');
+const hide = (text) => namesOf(tmpdir()).reduce((rest, name) => rest.replaceAll(name, '<temp>'), text);
 const strip = (text, root) => hide(namesOf(root).reduce((rest, name) => rest.replaceAll(`${name}/`, ''), text));
 /** `bun check` and `tsc`. `deep` is the last line of a nested explanation, where TypeScript puts the exact reason. */
 export function readCheck(text, root) {
