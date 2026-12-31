@@ -521,10 +521,14 @@ function selectIssues(listing, maxIssues) {
   return { issues: newestFirst.slice(0, maxIssues), leftOut: newestFirst.slice(maxIssues), warnings };
 }
 
-async function readDetails(orca, issue, { workspace, comments, attachments }) {
+async function readDetails(orca, issue, { workspace, workspaceId, comments, attachments, now }) {
+  const store = orca.relationStore;
   try {
+    const generation = await store?.begin(keyOf(issue));
+    const startedAt = now().getTime();
     const result = await orca.getIssue(keyOf(issue), { relations: true, comments, attachments, workspace });
     const { relations, truncated, error } = readRelations(result);
+    if (!error && !truncated) await store?.put(workspaceId, result.issue ?? result, relations, { generation, startedAt });
     return {
       ...issue,
       relations,
@@ -536,6 +540,51 @@ async function readDetails(orca, issue, { workspace, comments, attachments }) {
   } catch (error) {
     return { ...issue, relations: [], relationsError: { code: error.code ?? 'internal', message: error.message } };
   }
+}
+
+/**
+ * Every issue with its relations. Those of an unchanged issue come from the store of the client, if it has one, unless
+ * `refresh` is set. The store knows nothing about the other issues, so two things are checked here:
+ * - Every related issue is in the list. One that is not may have been deleted or moved.
+ * - Both issues of a relation have it. Otherwise one record is outdated, and it is read again until all agree.
+ */
+async function fetchDetails(orca, issues, { limit, refresh, ...options }) {
+  const { comments, attachments, workspaceId } = options;
+  const byKey = new Map(issues.map((issue) => [keyOf(issue), issue]));
+  const details = new Map();
+  const stored = new Set(); // keys whose details come from the store
+  if (orca.relationStore && !refresh && !comments && !attachments) {
+    await Promise.all([...byKey].map(async ([key, issue]) => {
+      const relations = await orca.relationStore.get(workspaceId, issue);
+      if (!relations?.every(({ relatedIssue }) => byKey.has(keyOf(relatedIssue)))) return;
+      details.set(key, { ...issue, relations, relationsTruncated: false, comments: [], attachments: [] });
+      stored.add(key);
+    }));
+  }
+
+  let missing = [...byKey.keys()].filter((key) => !stored.has(key));
+  do {
+    await Promise.all(missing.map(async (key) => {
+      stored.delete(key);
+      details.set(key, await limit(() => readDetails(orca, byKey.get(key), options)));
+    }));
+    missing = [...disagreeing(details)].filter((key) => stored.has(key));
+  } while (missing.length);
+  return issues.map((issue) => details.get(keyOf(issue)));
+}
+
+/** Keys of issues that have a relation the other issue lacks, and of those that lack it. Incomplete lists prove nothing. */
+function disagreeing(details) {
+  const idsByKey = new Map([...details].filter(([, issue]) => !issue.relationsError && !issue.relationsTruncated)
+    .map(([key, issue]) => [key, new Set(issue.relations.map(({ id }) => id))]));
+  const found = new Set();
+  for (const key of idsByKey.keys()) {
+    for (const { id, relatedIssue } of details.get(key).relations) {
+      const other = keyOf(relatedIssue);
+      if (idsByKey.has(other) && !idsByKey.get(other).has(id)) found.add(key).add(other);
+    }
+  }
+  return found;
 }
 
 /** States of hard blockers outside the scope, each read once. A failed read leaves it unknown. */
@@ -556,10 +605,13 @@ async function fetchExternalBlockers(orca, issues, known, { workspace, limit }) 
   return found.filter((issue) => issue?.state);
 }
 
-/** Reads one roadmap, team or project and returns Snapshot v1. Only a failed issue list is fatal. */
+/**
+ * Reads one roadmap, team or project and returns Snapshot v1. Only a failed issue list is fatal. `refresh` reads every
+ * relation, also of issues that did not change since the last time.
+ */
 export async function fetchRoadmapSnapshot({
   workspace, parent, project, team,
-  includeDescriptions = true, includeComments = false, includeAttachments = false, includeOrca = true,
+  includeDescriptions = true, includeComments = false, includeAttachments = false, includeOrca = true, refresh = false,
   concurrency = 8, maxIssues = 250, maxRuns = 10, orca = createOrcaClient(), now = () => new Date(),
 } = {}) {
   const limit = createLimiter(concurrency);
@@ -577,8 +629,9 @@ export async function fetchRoadmapSnapshot({
   const [scoped, session] = await Promise.all([linear, orcaSide]);
 
   const selected = selectIssues(scoped.listing, maxIssues);
-  const issues = await Promise.all(selected.issues.map((issue) => limit(() => (
-    readDetails(orca, issue, { ...inWorkspace, comments: includeComments, attachments: includeAttachments })))));
+  const issues = await fetchDetails(orca, selected.issues, {
+    ...inWorkspace, workspaceId: scoped.scope.workspace?.id, comments: includeComments, attachments: includeAttachments, now, limit, refresh,
+  });
   const known = [...selected.leftOut, ...scoped.roadmapIssues, ...(scoped.roadmapIssue ? [scoped.roadmapIssue] : [])];
   const externalIssues = await fetchExternalBlockers(orca, issues, known, { ...inWorkspace, limit });
 

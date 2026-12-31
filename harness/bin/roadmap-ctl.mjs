@@ -24,8 +24,8 @@ const HARNESS_ROOT = path.resolve(path.dirname(realpathSync(fileURLToPath(import
 
 const USAGE = `Usage: roadmap-ctl <command> [options]
 
-  status   [scope] [--no-orca]              Roadmap, lanes, ready issues and waves
-  ready    [scope]                          Issues that can be dispatched now, with model routing
+  status   [scope] [--no-orca] [--refresh]  Roadmap, lanes, ready issues and waves
+  ready    [scope] [--refresh]              Issues that can be dispatched now, with model routing
   loop <KEY>                                What to do after a review: fix, relay, upgrade or ask the owner
   pr check <n> [--base <ref>] [--head <ref>]
   pr check --title <t> --body-file <path|-> [--base <ref>] [--head <ref>]
@@ -44,6 +44,7 @@ const USAGE = `Usage: roadmap-ctl <command> [options]
   --help | --version
 
   scope: [--team <KEY>] [--parent <KEY>] [--project <name|id>]
+  --refresh reads the relations of every issue, not only of those that changed since the last time.
   Every Linear command accepts --workspace <id>. Every command accepts --json.
   Environment: ROADMAP_WORKSPACE, ROADMAP_TEAM, ROADMAP_PARENT, ROADMAP_PROJECT,
   ROADMAP_DASHBOARD_PORT, ROADMAP_HARNESS_STATE_DIR, ORCA_CLI_COMMAND, ORCA_BOTS_DIR
@@ -99,6 +100,7 @@ function scopeOf(values, ctx) {
 async function readSnapshot(values, ctx) {
   const snapshot = await fetchRoadmapSnapshot({
     ...scopeOf(values, ctx), orca: ctx.orca(), now: ctx.now, includeOrca: values['no-orca'] !== true,
+    refresh: values.refresh === true,
   });
   for (const warning of snapshot.warnings) ctx.warn(`${warning.severity}: ${warning.message} [${warning.code}]`);
   return snapshot;
@@ -673,8 +675,10 @@ const dependencyOptions = { ...WORKSPACE, 'blocked-by': text, blocks: text, rela
 
 /** options, run(args, ctx) -> result, format(result) -> text. `positionals` marks commands that take any. */
 const COMMANDS = {
-  status: { options: { ...SCOPE, 'no-orca': flag }, run: ({ values }, ctx) => readSnapshot(values, ctx), format: formatStatus },
-  ready: { options: SCOPE, run: async ({ values }, ctx) => toReadyReport(await readSnapshot(values, ctx)), format: formatReady },
+  status: { options: { ...SCOPE, 'no-orca': flag, refresh: flag }, run: ({ values }, ctx) => readSnapshot(values, ctx), format: formatStatus },
+  ready: {
+    options: { ...SCOPE, refresh: flag }, run: async ({ values }, ctx) => toReadyReport(await readSnapshot(values, ctx)), format: formatReady,
+  },
   loop: { options: WORKSPACE, positionals: true, run: readIssueLoop, format: formatLoop },
   'pr check': {
     options: { title: text, 'body-file': text, base: text, head: text }, positionals: true, run: checkPullRequest,

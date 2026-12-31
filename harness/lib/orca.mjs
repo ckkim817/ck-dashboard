@@ -7,6 +7,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 
+import { createRelationStore } from './relation-store.mjs';
 import { createWriteLock } from './write-lock.mjs';
 
 export const DEFAULT_ORCA_PATH = '/Applications/Orca.app/Contents/Resources/bin/orca';
@@ -133,7 +134,7 @@ function settle({ error, stdout, stderr, args, command, timeoutMs }) {
  */
 export function createOrcaClient({
   command, env = process.env, timeoutMs = 30_000, maxBuffer = 64 * 1024 * 1024, execFileImpl = execFile, sleep = delay,
-  lockWrites = createWriteLock({ env }),
+  lockWrites = createWriteLock({ env }), relationStore = createRelationStore({ env }),
 } = {}) {
   const executable = command ?? resolveOrcaCommand(env);
 
@@ -175,6 +176,19 @@ export function createOrcaClient({
     }
   }
 
+  /**
+   * Before the write, so that nobody uses the old relations while it runs. After it, also when it failed, because
+   * Linear may have the change and a read that overlapped it may have seen either state.
+   */
+  async function writeRelation(args, refs) {
+    await relationStore.forget(refs);
+    try {
+      return await write(args);
+    } finally {
+      await relationStore.forget(refs);
+    }
+  }
+
   /** Bodies go through a private temp file, never through argv. */
   async function writeWithBody(args, body) {
     if (typeof body !== 'string') throw invalid('body must be a string');
@@ -201,6 +215,7 @@ export function createOrcaClient({
 
   return {
     lockWrites,
+    relationStore,
     async listTeams({ workspace = 'all' } = {}) {
       return readList(['linear', 'team', 'list', ...inWorkspace(workspace)], 'teams');
     },
@@ -250,12 +265,12 @@ export function createOrcaClient({
       return write(['linear', 'status', 'set', issueRef(id), '--to', text(stateName, 'state'), ...inWorkspace(workspace)]);
     },
     async addRelation(id, relatedId, type, { workspace } = {}) {
-      return write(['linear', 'relation', 'add', issueRef(id), '--related', issueRef(relatedId, 'related issue'),
-        '--type', relationType(type), ...inWorkspace(workspace)]);
+      return writeRelation(['linear', 'relation', 'add', issueRef(id), '--related', issueRef(relatedId, 'related issue'),
+        '--type', relationType(type), ...inWorkspace(workspace)], [id, relatedId]);
     },
     async removeRelation(id, relatedId, type, { workspace } = {}) {
-      return write(['linear', 'relation', 'remove', issueRef(id), '--related', issueRef(relatedId, 'related issue'),
-        '--type', relationType(type), ...inWorkspace(workspace)]);
+      return writeRelation(['linear', 'relation', 'remove', issueRef(id), '--related', issueRef(relatedId, 'related issue'),
+        '--type', relationType(type), ...inWorkspace(workspace)], [id, relatedId]);
     },
     async addComment(id, body, { replyTo, workspace } = {}) {
       return writeWithBody(['linear', 'comment', 'add', issueRef(id),

@@ -18,7 +18,9 @@ function fakeCli(t, responses, options = {}) {
   const log = path.join(directory, 'calls.jsonl');
   const plan = path.join(directory, 'plan.json');
   writeFileSync(plan, JSON.stringify(responses));
-  const env = { ...process.env, ORCA_CLI_COMMAND: FAKE, FAKE_ORCA_LOG: log, FAKE_ORCA_PLAN: plan };
+  const env = {
+    ...process.env, ORCA_CLI_COMMAND: FAKE, FAKE_ORCA_LOG: log, FAKE_ORCA_PLAN: plan, ROADMAP_HARNESS_STATE_DIR: directory,
+  };
   const waits = [];
   const client = createOrcaClient({ env, sleep: async (ms) => { waits.push(ms); }, ...options });
   const calls = () => (existsSync(log) ? readFileSync(log, 'utf8').trim().split('\n').map((line) => JSON.parse(line)) : []);
@@ -179,8 +181,8 @@ test('every method builds exactly the documented arguments', async (t) => {
   assert.deepEqual(calls().map(({ argv }) => argv.join(' ')), table.map(([, expected]) => `${expected} --json`));
 
   const covered = new Set(table.map(([call]) => /client\.(\w+)/.exec(String(call))[1]));
-  assert.deepEqual(Object.keys(client).filter((name) => !covered.has(name)), ['lockWrites', 'addComment'],
-    'lockWrites starts no Orca, addComment is covered by the body tests');
+  assert.deepEqual(Object.keys(client).filter((name) => !covered.has(name)), ['lockWrites', 'relationStore', 'addComment'],
+    'lockWrites and relationStore start no Orca, addComment is covered by the body tests');
 });
 
 test('comment arguments keep the body file next to the other flags', async (t) => {
