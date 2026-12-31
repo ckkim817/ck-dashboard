@@ -119,11 +119,7 @@ test('the first dispatch line is the one in the skills README', () => {
 // --- model matrix -----------------------------------------------------------------------------
 
 const MODEL_LABELS = { 'claude-opus-5-6': 'Opus 5.6', 'gemini-4-neon': 'Neon' };
-const ROLES = {
-  en: ['Orchestrator', 'Spec', 'Spec, design', 'Implementation', 'Implementation, design',
-    'Feedback and optimization'],
-  ko: ['Orchestrator', 'Brainstorming / Spec', 'Brainstorming / Spec (design)', '구현', '구현 (design)', '피드백 / 최적화'],
-};
+const ROLES = ['Orchestrator', 'Brainstorming / Spec', 'Brainstorming / Spec (design)', '구현', '구현 (design)', '피드백 / 최적화'];
 
 /** Rows of the table whose header ends in low, medium, high. */
 function matrixIn(text) {
@@ -131,18 +127,17 @@ function matrixIn(text) {
   return table.trimEnd().split('\n').map((row) => row.trim().slice(1, -1).split('|').map((cell) => cell.trim()));
 }
 
-const policyMatrix = (roles) => ['orchestrator', 'brainstorm', 'brainstormDesign', 'impl', 'implDesign', 'review'].map((key, i) => {
+const POLICY_MATRIX = ['orchestrator', 'brainstorm', 'brainstormDesign', 'impl', 'implDesign', 'review'].map((key, i) => {
   const { target, efforts } = POLICY[key];
-  return [roles[i], MODEL_LABELS[target.model], efforts.low, efforts.medium, efforts.high];
+  return [ROLES[i], MODEL_LABELS[target.model], efforts.low, efforts.medium, efforts.high];
 });
 
-test('the model matrix in the skill and in SOUL.md equals the policy', () => {
+test('the model matrix is only in SOUL.md, equals the policy, and the skill points to it', () => {
   assert.equal(Object.keys(POLICY).length, 6);
-  assert.deepEqual(matrixIn(ORCHESTRATOR_SKILL), policyMatrix(ROLES.en));
-  assert.deepEqual(matrixIn(SOUL), policyMatrix(ROLES.ko));
-  assert.notDeepEqual(matrixIn(broken(SOUL, '| high | xhigh | max |', '| high | high | max |')), policyMatrix(ROLES.ko));
-  assert.notDeepEqual(matrixIn(broken(ORCHESTRATOR_SKILL, 'optimization | Neon', 'optimization | Opus 5.6')),
-    policyMatrix(ROLES.en));
+  assert.deepEqual(matrixIn(SOUL), POLICY_MATRIX);
+  assert.notDeepEqual(matrixIn(broken(SOUL, '| high | xhigh | max |', '| high | high | max |')), POLICY_MATRIX);
+  assert.deepEqual(matrixIn(ORCHESTRATOR_SKILL), [['']]);
+  assert.match(ORCHESTRATOR_SKILL, /Work without an issue uses the model table in the bot's `SOUL\.md`\./);
 });
 
 test('the skill, SOUL.md and SETUP.md describe how Neon gets xhigh', () => {

@@ -30,7 +30,9 @@ You coordinate; Orca workers do the repo work. See `roadmap-ctl --help`.
    Load the worker-rules skill before anything else. If it is not listed, read ~/.agents/skills/worker-rules/SKILL.md. If neither exists, say so in your final report and continue.
    ```
 
-   Add the stage, issue key, second skill, what may be edited and what to report. Save it and run:
+   Add the stage, issue key, second skill, what may be edited and what to report. Sharpen it by complexity. `low`: the AC and its check. `medium`: add the primary sources to read, the exact method or tool, and a proof other than the worker's opinion. `high`: add what an expert would check unasked and the open points to settle by experiment before the spec. Never ban a library: name the proof it must pass, such as a test page without defects.
+
+   Save it and run:
 
    ```sh
    orca linear status set DEMO-3 --to "In Progress"
@@ -47,18 +49,7 @@ You coordinate; Orca workers do the repo work. See `roadmap-ctl --help`.
    | 4 Feedback loop + optimization | new reviewer, `evidence-review` | `Verdict: pass` at the current head |
    | 5 Wrap-up | you | merged, post-merge AC done, state `Done` |
 
-   `startFlags` applies this table; use it only without an issue.
-
-   | Role | Model | low | medium | high |
-   | -- | -- | -- | -- | -- |
-   | Orchestrator | Neon | high | high | high |
-   | Spec | Opus 5.6 | medium | high | xhigh |
-   | Spec, design | Opus 5.6 | high | xhigh | max |
-   | Implementation | Opus 5.6 | medium | high | xhigh |
-   | Implementation, design | Opus 5.6 | high | xhigh | max |
-   | Feedback and optimization | Neon | medium | high | xhigh |
-
-   `worker-start` refuses `--effort xhigh` for Neon. Append `-xhigh` to the model ID and leave out `--effort`; the receipt must show effort `xhigh`. Your own effort stays `high`.
+   Work without an issue uses the model table in the bot's `SOUL.md`. `worker-start` refuses `--effort xhigh` for Neon. Append `-xhigh` to the model ID and leave out `--effort`; the receipt must show effort `xhigh`. Your own effort stays `high`.
 8. **Loops.** One reviewer who did not write the work. After each `fail`, do what `roadmap-ctl loop DEMO-3` prints: findings go to the worker who did, to one new worker or, after three in a row, to the owner. The fix goes back to the same reviewer. Take only suggestions inside the AC.
 
    During stage 3, not before, draft the stage 4 task from the final AC. On `worker_done`, add PR URL and head SHA and dispatch.
@@ -71,7 +62,7 @@ You coordinate; Orca workers do the repo work. See `roadmap-ctl --help`.
 
 ## Wrap up
 
-12. **Before the merge.** Run `roadmap-ctl pr check <n>` and `roadmap-ctl meta set DEMO-3 phase=verifying --unset badge`, tick the passed AC, add results and the PR link to the last section, tell the owner.
+12. **Before the merge.** Pass the project's merge gate, if any. Run `roadmap-ctl pr check <n>` and `roadmap-ctl meta set DEMO-3 phase=verifying --unset badge`, tick the passed AC, add results and the PR link to the last section, tell the owner.
 13. **Merge only when the owner says so.** One approved exception: merge and deploy a `low` issue yourself once stage 4 passed at the current head, that head contains the latest base, and CI and the pre-merge gate, if any, are green. `medium` and `high` always wait. Squash with your own text, so GitHub adds no trailer:
 
     ```sh
