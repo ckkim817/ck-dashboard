@@ -172,7 +172,12 @@ export async function corpus(items, web) {
   }
 }
 
-if (import.meta.main) {
+if (import.meta.main && process.argv.includes('--submitted')) {
+  const why = await wrongWith(WEB, {});
+  if (why) console.log(why);
+  console.log(why ? 'FAIL' : 'ok 3 tools, no error');
+  process.exitCode = why ? 1 : 0;
+} else if (import.meta.main) {
   const wrong = await corpus(BUGS, WEB);
   for (const line of wrong) console.log(`WRONG ${line}`);
   for (const { name, code, file } of BUGS)

@@ -5,6 +5,8 @@ import { createHash } from 'node:crypto';
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { EventEmitter } from 'node:events';
 import { Readable } from 'node:stream';
+import { parseArgs } from 'node:util';
+import { BUSY, BusyError } from '../scripts/busy.mjs';
 import { createDashboardServer, shutdown } from '../../harness/dashboard/server.mjs';
 import { buildRoadmapBody, parseRoadmapMeta, upsertRoadmapMeta } from '../../harness/lib/roadmap-meta.mjs';
 import { fetchRoadmapSnapshot } from '../../harness/lib/sync.mjs';
@@ -910,11 +912,20 @@ async function play({ page, promises, createTransport }, seed, { steps = 25, rec
 }
 
 if (import.meta.main) {
-  const [from = 1, count = 120] = process.argv.slice(2).map(Number);
+  const { values, positionals } = parseArgs({ options: { ms: { type: 'string', default: '0' } }, allowPositionals: true });
+  const [from = 1, least = 120] = positionals.map(Number);
   const start = performance.now();
+  const worked = () => process.cpuUsage().user / 1000;
+  const ms = Number(values.ms);
+  let count = 0;
   let bad = 0;
   const met = new Map();
-  for (let seed = from; seed < from + count; seed += 1) {
+  for (let seed = from; count < least || performance.now() - start < ms; seed += 1) {
+    if (ms > 0 && count < least && worked() > 3 * ms) {
+      console.log(`NO RESULT ${new BusyError(`only ${count} of ${least} seeds in ${Math.round(worked())} ms of its own work`).message}`);
+      process.exit(BUSY);
+    }
+    count += 1;
     let trace = null;
     const {
       broken,
@@ -947,7 +958,8 @@ if (import.meta.main) {
     ...[...REQUEST, ...WORLD, 'resent', 'write met shutting_down', 'stopped by a misfit'],
     ...['a write during a misfit', 'a write after a misfit', 'a failure after a misfit', 'a read waits', 'a read waits for a hidden tab'],
   ];
-  const missing = count < 120 ? [] : needed.filter((name) => !met.has(name));
+  const missing = least < 120 ? [] : needed.filter((name) => !met.has(name));
   if (missing.length > 0) console.log(`never happened: ${missing.join(', ')}`);
+  console.log(`${bad === 0 && missing.length === 0 ? 'ok' : 'FAIL'} seeds ${from} to ${from + count - 1}: ${bad} broken`);
   process.exit(bad === 0 && missing.length === 0 ? 0 : 1);
 }
