@@ -22,8 +22,8 @@ const GENERAL = { low: 'medium', medium: 'high', high: 'xhigh' };
 const DESIGN = { low: 'high', medium: 'xhigh', high: 'max' };
 
 /**
- * Who does what, and the intended effort per complexity before EFFORT_CAPS. The orchestrator skill and
- * bot/SOUL.md show this table to people; test/kit.test.mjs fails when a copy differs.
+ * Who does what, and the intended effort per complexity before EFFORT_CAPS. bot/SOUL.md shows this table to people;
+ * test/kit.test.mjs fails when the copy differs. Agents copy the flags from `roadmap-ctl ready --json`.
  */
 export const POLICY = {
   orchestrator: { target: NEON, efforts: FIXED },

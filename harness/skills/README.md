@@ -52,6 +52,6 @@ skills-ctl sync                         # 설치 또는 갱신
 - 이 폴더에 `<name>/SKILL.md`만 추가한다. 설치 코드는 고치지 않는다.
 - frontmatter는 `name`과 한 줄짜리 `description`뿐이다. 본문은 영어로 쓰고 100줄, 6,000바이트를 넘지 않는다.
 - 다른 스킬에 있는 규칙은 다시 적지 않고 "the `worker-rules` skill"처럼 이름으로 부른다. 표의 위쪽 네 스킬은 어디서나 쓰는 기본 스킬이므로 아래쪽 스킬을 부르지 않는다.
-- 모델 이름과 effort는 적지 않는다. [`lib/routing.mjs`](../lib/routing.mjs)가 정한다. `linear-roadmap-harness`의 모델 표만 예외이고, 테스트가 `lib/routing.mjs`와 같은지 확인한다.
+- 모델 이름과 effort는 적지 않는다. [`lib/routing.mjs`](../lib/routing.mjs)가 정하고 `roadmap-ctl ready --json`이 flag로 준다. 사람이 보는 표는 [`bot/SOUL.md`](../bot/SOUL.md)에만 있고, 테스트가 `lib/routing.mjs`와 같은지 확인한다.
 
 일부는 pstack에서 영향을 받았다. 출처는 [`THIRD_PARTY_NOTICES.md`](../../THIRD_PARTY_NOTICES.md)에 있다. pstack 플러그인과는 이름이 겹치지 않아 함께 설치해도 된다.
