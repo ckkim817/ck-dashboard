@@ -2,10 +2,11 @@ import assert from 'node:assert/strict';
 import { execFile, execFileSync, spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { once } from 'node:events';
-import {
+import fs, {
   appendFileSync, chmodSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, readlinkSync, realpathSync, renameSync,
   rmSync, statSync, symlinkSync, unlinkSync, utimesSync, writeFileSync,
 } from 'node:fs';
+import { syncBuiltinESMExports } from 'node:module';
 import os from 'node:os';
 import path from 'node:path';
 import test, { describe } from 'node:test';
@@ -13,6 +14,7 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { pathToFileURL } from 'node:url';
 
 import { readProcesses } from '../bin/slot-lock.mjs';
+import { openFilesLinux } from '../bin/snap-ctl.mjs';
 import { BANNED_PUNCT, GUARDS } from '../lib/skills.mjs';
 import { createPool } from '../lib/slot-lock.mjs';
 import { nextId, storeName } from '../lib/snap.mjs';
@@ -23,6 +25,8 @@ const SECRET = 'synthetic-secret-value';
 const ID = /^\d{8}T\d{9}-[0-9a-f]{6}$/;
 const NO_ID = '20200101T000000000-abcdef';
 const MAC = process.platform === 'darwin';
+/** Permissions do not stop root. */
+const NOT_ROOT = { skip: process.getuid() === 0 && 'needs a user who is not root' };
 
 const cleanEnv = Object.fromEntries(Object.entries(process.env).filter(([name]) => !/^(?:GIT_|SNAP_|CLAUDE|XDG_)/.test(name)));
 
@@ -509,6 +513,42 @@ describe('snap-ctl', { concurrency: Math.max(4, os.availableParallelism() >> 1) 
     assert.deepEqual(files(w), saved);
   });
 
+  const CHECKOUT_FAILS = {
+    deps: `exec: (command, args, options) => (args.includes('checkout-index')
+      ? { status: 1, stdout: Buffer.alloc(0), stderr: 'disk full' } : real(command, args, options))`,
+  };
+  const readOnly = (w, ...folders) => { for (const name of folders) chmodSync(w.at(name), 0o500); };
+
+  test('AC7 files in read-only folders come back, and the folders stay read-only', NOT_ROOT, async (t) => {
+    const w = workspace(t);
+    w.write('.gitignore', '*.log\n');
+    for (const name of ['ro/a.txt', 'ro/in/b.txt', 'ro/in/gone.txt']) w.write(name);
+    readOnly(w, 'ro/in', 'ro');
+    const saved = files(w);
+    const { id } = await w.ok(['save']);
+
+    for (const name of ['ro', 'ro/in']) chmodSync(w.at(name), 0o700);
+    w.write('ro/a.txt', 'changed\n');
+    w.remove('ro/in/gone.txt');
+    w.write('ro/in/new.txt');
+    // The ignored file keeps this folder alive. The snapshot does not know the folder.
+    w.write('extra/keep.log');
+    w.write('extra/new.txt');
+    readOnly(w, 'ro/in', 'ro', 'extra');
+    const changed = files(w);
+
+    const planned = await changesNothing(w, () => w.ok(['restore', id, '--dry-run']));
+    const { data } = await w.fails(['restore', id], 'restore_incomplete', CHECKOUT_FAILS);
+    assert.deepEqual(files(w), changed);
+    const result = await w.ok(['restore', id]);
+    for (const name of ['written', 'deleted', 'untouched']) assert.deepEqual(result[name], planned[name], name);
+    const { extra, 'extra/keep.log': kept, ...rest } = files(w);
+    assert.deepEqual(rest, saved);
+    assert.equal(extra, 'folder 500');
+    for (const before of [result.before, id, data.before]) await w.ok(['restore', before]);
+    assert.deepEqual(files(w), changed);
+  });
+
   test('AC8 a new file that was hidden later stays and is reported', async (t) => {
     const w = workspace(t);
     w.write('.gitignore', '*.log\n');
@@ -580,6 +620,55 @@ describe('snap-ctl', { concurrency: Math.max(4, os.availableParallelism() >> 1) 
     assert.deepEqual(dump(outside, { times: true }), before);
     assert.equal(w.read('sub/a.txt'), 'sub/a.txt\n');
     assert.equal(lstatSync(w.at('sub')).isDirectory(), true);
+  });
+
+  /** A folder outside of the root, with these files in its folder `sub`. */
+  function outsideOf(w, mode, names) {
+    const outside = path.join(w.base, 'outside');
+    mkdirSync(path.join(outside, 'sub'), { recursive: true });
+    for (const name of names) writeFileSync(path.join(outside, 'sub', name), 'not yours\n');
+    chmodSync(path.join(outside, 'sub'), mode);
+    return outside;
+  }
+
+  for (const [name, options] of Object.entries({ works: undefined, 'fails half way': CHECKOUT_FAILS })) {
+    test(`AC9 a read-only folder behind a new link keeps its permissions when restore ${name}`, NOT_ROOT, async (t) => {
+      const w = workspace(t);
+      w.write('dir/sub/a.txt');
+      const saved = files(w);
+      const { id } = await w.ok(['save']);
+      const outside = outsideOf(w, 0o500, ['keep.txt']);
+      const before = dump(outside);
+      w.remove('dir');
+      symlinkSync(outside, w.at('dir'));
+      if (options) await w.fails(['restore', id], 'restore_incomplete', options);
+      else await w.ok(['restore', id]);
+      assert.deepEqual(dump(outside), before);
+      if (!options) assert.deepEqual(files(w), saved);
+    });
+  }
+
+  for (const [name, { mode, theirs, ours, skip }] of Object.entries({
+    'keeps its permissions': { mode: 0o500, theirs: ['keep.txt'], ours: 'x.txt', ...NOT_ROOT },
+    'stays when it is empty': { mode: 0o755, theirs: [], ours: 'x.txt' },
+    'keeps the -shm of a database': { mode: 0o755, theirs: ['app.db-shm'], ours: 'app.db' },
+  })) test(`AC9 a folder behind a link that comes back ${name}`, { skip }, async (t) => {
+    const w = workspace(t);
+    const outside = outsideOf(w, 0o755, theirs);
+    const before = dump(outside);
+    symlinkSync(outside, w.at('dir'));
+    const saved = files(w);
+    const { id } = await w.ok(['save']);
+    unlinkSync(w.at('dir'));
+    w.write(`dir/sub/${ours}`);
+    for (const folder of ['dir/sub', 'dir']) chmodSync(w.at(folder), mode);
+    const changed = files(w);
+    const result = await w.ok(['restore', id]);
+    assert.deepEqual(dump(outside), before);
+    assert.deepEqual(files(w), saved);
+    await w.ok(['restore', result.before]);
+    assert.deepEqual(dump(outside), before);
+    assert.deepEqual(files(w), changed);
   });
 
   for (const [name, block] of Object.entries({
@@ -684,6 +773,100 @@ describe('snap-ctl', { concurrency: Math.max(4, os.availableParallelism() >> 1) 
     assert.deepEqual(await rows(w, 'app.db'), ['v1', 'v2_bad']);
     await w.ok(['restore', id]);
     assert.deepEqual(await rows(w, 'app.db'), ['v1']);
+  });
+
+  test('AC11 a link in the place of a database is replaced, also when a process has its target open', async (t) => {
+    const w = workspace(t);
+    w.write('app.db', 'saved\n');
+    const { id } = await w.ok(['save']);
+    const other = path.join(w.base, 'other.db');
+    writeFileSync(other, 'not yours\n');
+    await background(t, `import fs from 'node:fs'; fs.openSync(process.argv[1]); console.log('ready'); setInterval(() => {}, 1000);`, [other]);
+    for (const target of [path.join(w.base, 'nowhere'), other]) {
+      w.remove('app.db');
+      symlinkSync(target, w.at('app.db'));
+      await w.ok(['restore', id]);
+      assert.equal(lstatSync(w.at('app.db')).isFile(), true);
+      assert.equal(w.read('app.db'), 'saved\n');
+    }
+    assert.equal(readFileSync(other, 'utf8'), 'not yours\n');
+  });
+
+  test('AC11 an open database behind a link in the middle of the path does not stop restore', async (t) => {
+    const w = workspace(t);
+    w.write('dir/sub/app.db', 'saved\n');
+    const saved = files(w);
+    const { id } = await w.ok(['save']);
+    const outside = outsideOf(w, 0o755, ['app.db']);
+    const before = dump(outside);
+    const theirs = path.join(outside, 'sub', 'app.db');
+    await background(t, `import fs from 'node:fs'; fs.openSync(process.argv[1]); console.log('ready'); setInterval(() => {}, 1000);`, [theirs]);
+    w.remove('dir');
+    symlinkSync(outside, w.at('dir'));
+    await w.ok(['restore', id]);
+    assert.deepEqual(files(w), saved);
+    assert.deepEqual(dump(outside), before);
+  });
+
+  test('AC11 a database in a folder that nobody can look into any more stops restore', NOT_ROOT, async (t) => {
+    const w = workspace(t);
+    w.write('a.txt');
+    const { id } = await w.ok(['save']);
+    w.write('dir/sub/app.db');
+    // The folder is closed after its files were listed, and before the databases are checked.
+    const { data } = await w.fails(['restore', id], 'db_in_use', {
+      deps: `exec: (command, args, options) => {
+        if (args.includes('diff-tree')) fs.chmodSync('dir', 0);
+        return real(command, args, options);
+      }`,
+    });
+    assert.deepEqual(data, { files: ['dir/sub/app.db'], pids: [] });
+    chmodSync(w.at('dir'), 0o755);
+    assert.equal(w.read('dir/sub/app.db'), 'dir/sub/app.db\n');
+  });
+
+  /** A /proc with one process, 12, that has these files open. */
+  function procOf(w, ...targets) {
+    const proc = mkdtempSync(path.join(w.base, 'proc-'));
+    mkdirSync(path.join(proc, '12', 'fd'), { recursive: true });
+    targets.forEach((target, i) => symlinkSync(target, path.join(proc, '12', 'fd', String(i))));
+    return proc;
+  }
+
+  test('AC11 on Linux a file that is gone is open nowhere', (t) => {
+    const w = workspace(t, { repo: false });
+    w.write('app.db');
+    const [file, gone, below, closed] = ['app.db', 'gone.db', 'app.db/x.db', 'closed'].map((name) => w.at(name));
+    assert.deepEqual(openFilesLinux([gone, below], procOf(w, closed, file)), { pids: [], files: [] });
+    assert.deepEqual(openFilesLinux([gone, file], procOf(w, closed, file)), { pids: [12], files: [file] });
+    assert.deepEqual(openFilesLinux([gone, file], procOf(w, closed)), { pids: [], files: [] });
+  });
+
+  test('AC11 on Linux nobody looks through /proc when every file is gone', (t) => {
+    const w = workspace(t, { repo: false });
+    w.write('app.db');
+    const gone = [w.at('gone.db'), w.at('app.db/x.db')];
+    const proc = procOf(w, w.at('app.db'));
+    // Other tests of this process run at the same time, so nothing may wait before the real function is back.
+    const { mock } = t.mock.method(fs, 'readdirSync');
+    syncBuiltinESMExports();
+    try {
+      assert.deepEqual(openFilesLinux(gone, proc), { pids: [], files: [] });
+      assert.equal(mock.callCount(), 0);
+      assert.deepEqual(openFilesLinux([...gone, w.at('app.db')], proc), { pids: [12], files: [w.at('app.db')] });
+      assert.ok(mock.callCount() > 0);
+    } finally {
+      mock.restore();
+      syncBuiltinESMExports();
+    }
+  });
+
+  test('AC11 on Linux nobody can tell who has a file open that cannot be looked at', NOT_ROOT, (t) => {
+    const w = workspace(t, { repo: false });
+    w.write('app.db');
+    w.write('closed/app.db');
+    chmodSync(w.at('closed'), 0o000);
+    assert.equal(openFilesLinux([w.at('app.db'), w.at('closed/app.db')], procOf(w, w.at('app.db'))), null);
   });
 
   /** Changes the database while git reads it, `times` times. A separate writer can pause for longer than one read takes. */
@@ -1341,6 +1524,15 @@ describe('snap-ctl', { concurrency: Math.max(4, os.availableParallelism() >> 1) 
     const { stdout } = await w.run(['restore', id]);
     assert.match(stdout, /^deleted \(25\):\n(?: {2}new \d+\.txt\n){20} {2}and 5 more\nrestored /);
     assert.match((await w.run(['gc'])).stdout, /^project-[0-9a-f]{16} {2}0 expired, 2 kept\n$/);
+  });
+
+  test('AC29 a line break in a name does not make a new line for people', async (t) => {
+    const w = workspace(t, { repo: false });
+    const { id } = await w.ok(['save']);
+    w.write('line\nbreak.txt');
+    const { stdout } = await w.run(['restore', id, '--dry-run']);
+    assert.equal(stdout, 'deleted (1):\n  line break.txt\nDry run: nothing was changed\n');
+    assert.deepEqual((await w.ok(['restore', id, '--dry-run'])).deleted, ['line\nbreak.txt']);
   });
 
   test('AC4 ids stay in order when the clock goes back', () => {

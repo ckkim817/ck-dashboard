@@ -7,6 +7,7 @@ import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
 import { setTimeout as delay } from 'node:timers/promises';
+import { pathToFileURL } from 'node:url';
 
 import { main, readProcesses } from '../bin/slot-lock.mjs';
 import { POOLS, createPool, graceFor, isAlive, isHeld, parseHeld, parseProcesses } from '../lib/slot-lock.mjs';
@@ -401,6 +402,45 @@ test('slow cases', { concurrency: true }, async (t) => {
 // ---------------------------------------------------------------------------------------------
 // Signals
 // ---------------------------------------------------------------------------------------------
+
+test('main() takes its signal handlers away again, however it ends', async (t) => {
+  const dir = tempDir(t);
+  const { SLOT_LOCK_HELD, ...env } = { ...process.env, SLOT_LOCK_DIR: dir };
+  const file = path.join(tempDir(t), 'file');
+  writeFileSync(file, '');
+  const self = { pid: process.pid, start: Math.round(Date.now() / 1000 - process.uptime()) };
+  const lock = createPool({ dir, pool: 'browser', self, kill: process.kill, processes: readProcesses }).tryAcquire();
+  t.after(() => lock.release());
+  const handlers = () => ['SIGINT', 'SIGTERM', 'SIGHUP'].map((signal) => process.listeners(signal));
+  const other = () => {};
+  process.on('SIGTERM', other);
+  t.after(() => process.off('SIGTERM', other));
+  const before = handlers();
+  for (const [code, args, more] of [
+    [0, ['--pool', 'cpu', '--', 'true']],
+    [127, ['--pool', 'cpu', '--', 'no-such-command-here']],
+    [126, ['--pool', 'cpu', '--', file]],
+    [75, ['--pool', 'browser', '--wait', '0', '--', 'true']],
+    [70, ['--pool', 'cpu', '--', 'true'], { SLOT_LOCK_DIR: path.join(file, 'slots') }],
+  ]) {
+    assert.equal(await main(args, { env: { ...env, ...more } }), code);
+    assert.deepEqual(handlers(), before, `exit ${code}`);
+  }
+});
+
+test('a process that has called main() 11 times has no warning and still ends with SIGTERM', async (t) => {
+  const script = `import { main } from ${JSON.stringify(pathToFileURL(CLI).href)};
+    for (let i = 0; i < 11; i += 1) if (await main(['--pool', 'cpu', '--', 'true']) !== 0) process.exit(9);
+    setTimeout(() => process.exit(8), 5000);
+    process.kill(process.pid, 'SIGTERM');`;
+  const child = spawn(process.execPath, ['--input-type=module', '-e', script], {
+    env: { ...process.env, SLOT_LOCK_DIR: tempDir(t) }, stdio: ['ignore', 'inherit', 'pipe'],
+  });
+  let stderr = '';
+  child.stderr.setEncoding('utf8').on('data', (chunk) => { stderr += chunk; });
+  const ended = await new Promise((resolve) => { child.once('close', (code, signal) => resolve(code ?? signal)); });
+  assert.deepEqual([ended, stderr], ['SIGTERM', '']);
+});
 
 test('a signal ends the command with its children and frees the slot', { concurrency: true }, async (t) => {
   await Promise.all(Object.entries({ SIGINT: 130, SIGTERM: 143, SIGHUP: 129 }).map(([signal, code]) => t.test(signal, async (t2) => {

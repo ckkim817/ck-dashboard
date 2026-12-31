@@ -3,7 +3,7 @@
 //   slot-lock --pool cpu -- node web/check/gate-cases.mjs [--only <word>] [--show]
 // --only takes the cases with this word in their group or name, --show prints the short text of every gate. The last line is the verdict.
 import { spawn } from 'node:child_process';
-import { chmodSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdirSync, readFileSync, readdirSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { availableParallelism, tmpdir } from 'node:os';
 import path from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
@@ -413,7 +413,9 @@ answer('many parts in one slot have a short name and a whole reason, and all of 
 });
 answer('a line that is cut has no temporary folder in it, not even half of one', () => {
   const file = `${tmpdir()}/merged/web/src/demo.ts`;
-  const pieces = Array.from({ length: tmpdir().length - 7 }, (_, i) => tmpdir().slice(i, i + 8));
+  // On Linux the whole name is often `/tmp`, shorter than a piece.
+  const size = Math.min(8, tmpdir().length);
+  const pieces = Array.from({ length: tmpdir().length - size + 1 }, (_, i) => tmpdir().slice(i, i + size));
   const wrong = [];
   for (let before = 0; before < 260; before += 1) {
     const text = `error: ${'x'.repeat(before)} ${file} and ${'more '.repeat(20)}`;
@@ -423,6 +425,25 @@ answer('a line that is cut has no temporary folder in it, not even half of one',
     }
   }
   return wrong.length === 0 ? null : `${wrong.length} lines\n${wrong.slice(0, 5).join('\n')}`;
+});
+answer('a temporary folder behind a link is hidden under both of its names', () => {
+  const [folder, link] = [path.join(lab.root, 'temp-real'), path.join(lab.root, 'temp-link')];
+  mkdirSync(folder);
+  symlinkSync(folder, link);
+  const real = realpathSync(folder);
+  const text = `error: ${real}/a.ts and ${link}/b.ts`;
+  const before = process.env.TMPDIR;
+  // Other cases run at the same time and read this too, so nothing may wait before it is back.
+  try {
+    process.env.TMPDIR = link;
+    const wrong = [[problem({ text })], judge('demo', { code: 3, text }, () => [], WEB)]
+      .map(said)
+      .filter((short) => !short.includes('error: <temp>/a.ts and <temp>/b.ts') || short.includes(real) || short.includes(link));
+    return wrong.length === 0 ? null : wrong.join('\n');
+  } finally {
+    if (before === undefined) delete process.env.TMPDIR;
+    else process.env.TMPDIR = before;
+  }
 });
 /** Every reason of check/mutate.mjs. Without a place the whole reason has to be there. */
 const REASONS = (file) => [
@@ -481,6 +502,17 @@ for (const [reader, read, bad, good = 'ok: 1 file'] of [
       const { code, text } = await gateOf({ demo: { does, read } });
       return code === 1 && wanted.test(text) ? null : `${code} ${text}`;
     });
+answer('a line that only begins like a verdict is none', () => {
+  const isVerdict = (text) => judge('demo', { code: 0, text }, readLines('demo'), WEB).length === 0;
+  const wrong = [
+    ...['ok', 'ok 3 cases', 'ok: demo', 'ok, 12 ms'].filter((line) => !isVerdict(line)),
+    ...['ok.ts: half a line', 'ok-demo', 'okay', 'FAIL-demo', 'FAIL.ts: demo'].filter((line) => {
+      const [first] = judge('demo', { code: 0, text: line }, readLines('demo'), WEB);
+      return !first?.text.includes('it printed no verdict');
+    }),
+  ];
+  return wrong.length === 0 ? null : wrong.join('\n');
+});
 const processes = async (word) =>
   (await run(WEB, 'ps', ['-A', '-ww', '-o', 'command='])).text.split('\n').filter((line) => line.includes(word));
 const isSoon = async (is) => {

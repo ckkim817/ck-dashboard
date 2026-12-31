@@ -71,14 +71,14 @@ function parse(argv) {
 /** Follows the three signals from the start, so that none of them can end this process and leave a slot behind. */
 function watchSignals() {
   const state = { signal: null, onSignal: () => {}, waiting: new AbortController() };
-  for (const signal of SIGNALS) {
-    process.on(signal, () => {
-      if (state.signal) return;
-      state.signal = signal;
-      state.waiting.abort();
-      state.onSignal(signal);
-    });
-  }
+  const follow = (signal) => {
+    if (state.signal) return;
+    state.signal = signal;
+    state.waiting.abort();
+    state.onSignal(signal);
+  };
+  for (const signal of SIGNALS) process.on(signal, follow);
+  state.unwatch = () => { for (const signal of SIGNALS) process.off(signal, follow); };
   return state;
 }
 
@@ -148,8 +148,16 @@ export async function main(argv, { env = process.env, homedir = os.homedir } = {
     return 0;
   }
 
-  const { pool, wait, command } = request;
   const stop = watchSignals();
+  try {
+    return await runInSlot(request, { env, homedir, self, stop });
+  } finally {
+    // Only now is the slot free. Without the handlers a signal ends this process at once.
+    stop.unwatch();
+  }
+}
+
+async function runInSlot({ pool, wait, command }, { env, homedir, self, stop }) {
   const held = parseHeld(env.SLOT_LOCK_HELD);
   let dir;
   let shared;
