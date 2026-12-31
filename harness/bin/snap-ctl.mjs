@@ -102,8 +102,6 @@ export function openFilesLinux(paths, proc = '/proc') {
     const { dev, ino } = statSync(file, { bigint: true });
     return `${dev}:${ino}`;
   };
-  const processes = attempt(() => readdirSync(proc))?.filter((name) => /^\d+$/.test(name));
-  if (!processes?.length) return null;
   const wanted = new Map();
   for (const file of paths) {
     try {
@@ -113,6 +111,9 @@ export function openFilesLinux(paths, proc = '/proc') {
       if (!['ENOENT', 'ENOTDIR'].includes(error.code)) return null;
     }
   }
+  if (!wanted.size) return { pids: [], files: [] };
+  const processes = attempt(() => readdirSync(proc))?.filter((name) => /^\d+$/.test(name));
+  if (!processes?.length) return null;
   const pids = new Set();
   const files = new Set();
   for (const pid of processes) {

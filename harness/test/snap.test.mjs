@@ -2,10 +2,11 @@ import assert from 'node:assert/strict';
 import { execFile, execFileSync, spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { once } from 'node:events';
-import {
+import fs, {
   appendFileSync, chmodSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, readlinkSync, realpathSync, renameSync,
   rmSync, statSync, symlinkSync, unlinkSync, utimesSync, writeFileSync,
 } from 'node:fs';
+import { syncBuiltinESMExports } from 'node:module';
 import os from 'node:os';
 import path from 'node:path';
 import test, { describe } from 'node:test';
@@ -791,6 +792,39 @@ describe('snap-ctl', { concurrency: Math.max(4, os.availableParallelism() >> 1) 
     assert.equal(readFileSync(other, 'utf8'), 'not yours\n');
   });
 
+  test('AC11 an open database behind a link in the middle of the path does not stop restore', async (t) => {
+    const w = workspace(t);
+    w.write('dir/sub/app.db', 'saved\n');
+    const saved = files(w);
+    const { id } = await w.ok(['save']);
+    const outside = outsideOf(w, 0o755, ['app.db']);
+    const before = dump(outside);
+    const theirs = path.join(outside, 'sub', 'app.db');
+    await background(t, `import fs from 'node:fs'; fs.openSync(process.argv[1]); console.log('ready'); setInterval(() => {}, 1000);`, [theirs]);
+    w.remove('dir');
+    symlinkSync(outside, w.at('dir'));
+    await w.ok(['restore', id]);
+    assert.deepEqual(files(w), saved);
+    assert.deepEqual(dump(outside), before);
+  });
+
+  test('AC11 a database in a folder that nobody can look into any more stops restore', NOT_ROOT, async (t) => {
+    const w = workspace(t);
+    w.write('a.txt');
+    const { id } = await w.ok(['save']);
+    w.write('dir/sub/app.db');
+    // The folder is closed after its files were listed, and before the databases are checked.
+    const { data } = await w.fails(['restore', id], 'db_in_use', {
+      deps: `exec: (command, args, options) => {
+        if (args.includes('diff-tree')) fs.chmodSync('dir', 0);
+        return real(command, args, options);
+      }`,
+    });
+    assert.deepEqual(data, { files: ['dir/sub/app.db'], pids: [] });
+    chmodSync(w.at('dir'), 0o755);
+    assert.equal(w.read('dir/sub/app.db'), 'dir/sub/app.db\n');
+  });
+
   /** A /proc with one process, 12, that has these files open. */
   function procOf(w, ...targets) {
     const proc = mkdtempSync(path.join(w.base, 'proc-'));
@@ -806,6 +840,25 @@ describe('snap-ctl', { concurrency: Math.max(4, os.availableParallelism() >> 1) 
     assert.deepEqual(openFilesLinux([gone, below], procOf(w, closed, file)), { pids: [], files: [] });
     assert.deepEqual(openFilesLinux([gone, file], procOf(w, closed, file)), { pids: [12], files: [file] });
     assert.deepEqual(openFilesLinux([gone, file], procOf(w, closed)), { pids: [], files: [] });
+  });
+
+  test('AC11 on Linux nobody looks through /proc when every file is gone', (t) => {
+    const w = workspace(t, { repo: false });
+    w.write('app.db');
+    const gone = [w.at('gone.db'), w.at('app.db/x.db')];
+    const proc = procOf(w, w.at('app.db'));
+    // Other tests of this process run at the same time, so nothing may wait before the real function is back.
+    const { mock } = t.mock.method(fs, 'readdirSync');
+    syncBuiltinESMExports();
+    try {
+      assert.deepEqual(openFilesLinux(gone, proc), { pids: [], files: [] });
+      assert.equal(mock.callCount(), 0);
+      assert.deepEqual(openFilesLinux([...gone, w.at('app.db')], proc), { pids: [12], files: [w.at('app.db')] });
+      assert.ok(mock.callCount() > 0);
+    } finally {
+      mock.restore();
+      syncBuiltinESMExports();
+    }
   });
 
   test('AC11 on Linux nobody can tell who has a file open that cannot be looked at', NOT_ROOT, (t) => {

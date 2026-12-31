@@ -773,11 +773,15 @@ export function createSnap({ env, homedir, cwd, uid, platform, now, exec, acquir
   }
 
   function checkDatabases(project, databases) {
-    const paths = databases.flatMap((db) => [...dbFiles(db), `${db}-shm`]).map((name) => path.join(project.root, name)).filter((file) => {
+    const at = (name) => path.join(project.root, name);
+    // From the top, so that nothing behind a link is looked at. `folderAt` would not do: for a folder we may not look at, nobody can tell.
+    const isBehindLink = (name) => [...foldersOf(name)].reverse().some((folder) => look(at(folder))?.isSymbolicLink?.());
+    const paths = databases.flatMap((db) => [...dbFiles(db), `${db}-shm`]).filter((name) => {
       // SQLite opens the file behind a link, and only the link is replaced.
-      const stat = look(file);
+      if (isBehindLink(name)) return false;
+      const stat = look(at(name));
       return stat && (stat.denied || stat.isFile());
-    });
+    }).map(at);
     if (!paths.length) return;
     const open = openFiles(paths);
     if (open && !open.pids.length) return;
