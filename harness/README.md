@@ -14,6 +14,9 @@ lib/mutations.mjs      create roadmaps and issues, edit metadata and dependencie
 lib/loop.mjs           review comments -> fix, relay to a new worker, or ask the owner  (pure)
 lib/pr-check.mjs       rules for PR text, commits and added lines                   (pure)
 lib/skills.mjs         check the agent skills and install them for every agent
+lib/agent-text.mjs     what may not be missing or wrong in AGENTS.md, SOUL.md and the skills
+lib/time-goal.mjs      whether a line says how long work may take                    (pure)
+lib/markdown.mjs       the lines of a Markdown text that say something, without fences and comments  (pure)
 lib/slot-lock.mjs      slots that limit how many heavy commands run at once
 lib/write-lock.mjs     one change of metadata or dependencies at a time on this machine
 lib/snap.mjs           save a working folder without a commit and put it back
@@ -21,6 +24,7 @@ bin/roadmap-ctl.mjs    the command line interface
 bin/skills-ctl.mjs     the command line interface for the agent skills
 bin/slot-lock.mjs      the command line interface for the slots
 bin/snap-ctl.mjs       the command line interface for the snapshots
+evals/                 compares the old and the new wording of such a text on the same cases
 dashboard/server.mjs   the local HTTP server: process, request checks, routes
 dashboard/http.mjs     request parsing, error mapping, responses, static files
 dashboard/cache.mjs    time to live and single-flight cache
@@ -377,11 +381,12 @@ node --test --experimental-test-coverage --test-coverage-include='dashboard/publ
 ```
 
 Tests use no network beyond `127.0.0.1`, no Orca and no Linear. All issue data in `test/fixtures/demo` is invented. Never commit recorded responses.
-Shared helpers are in `test-support/`, because `node --test` runs every file below `test/`.
+Shared helpers are in `test-support/`, because `node --test` runs every file below `test/`. No test calls a model:
+[`skills/README.md`](skills/README.md) says when to run `evals/skill-eval.mjs`, which does.
 
 GitHub Actions runs the tests, these coverage gates, the gate for `lib/**` alone and both `skills-ctl check` commands on Ubuntu, for every pull
 request and for `main` ([`ci.yml`](../.github/workflows/ci.yml)). It has no path filters, because a required check that never starts blocks the
-merge. After you change it, run `zizmor --offline --persona=auditor` and `actionlint` on it.
+merge. Its checkout has no history (`fetch-depth: 1`), so it does not check which eval records are new; a full clone does. After you change it, run `zizmor --offline --persona=auditor` and `actionlint` on it.
 
 A read-only check against a real roadmap is skipped unless you ask for it:
 
